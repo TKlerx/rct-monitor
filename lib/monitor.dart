@@ -290,9 +290,7 @@ class Monitor extends ChangeNotifier {
 
   Future<void> restoreProfiles(Object? data) async {
     if (data is! List || data.isEmpty) return;
-    while (_connectionFinished != null) {
-      await _connectionFinished!.future;
-    }
+    if (_connectionFinished != null) await _waitForConnection();
     if (busy || searching || _disposed) {
       throw Exception('The monitor is busy');
     }
@@ -316,6 +314,18 @@ class Monitor extends ChangeNotifier {
       busy = false;
       _notify();
     }
+  }
+
+  Future<void> _waitForConnection() async {
+    while (_connectionFinished != null) {
+      await _connectionFinished!.future;
+    }
+  }
+
+  Future<bool> refreshForWifi(InverterCandidate device) async {
+    // Returning from Android permissions can start a refresh before we know the Wi-Fi.
+    if (_connectionFinished != null) await _waitForConnection();
+    return _device == device && await refresh();
   }
 
   Future<bool> refresh() async {
@@ -451,18 +461,7 @@ class Monitor extends ChangeNotifier {
     _discovered.clear();
     searchMessage = null;
     _notify();
-    bool cancelled() => _cancelled || _disposed;
-    final scan = !recover ? _discoverEnergy : null;
-    final stream =
-        scan?.call(cancelled) ??
-        _discover(cancelled).map(
-          (device) => (
-            device: device,
-            connection: const InverterConnection(),
-            model: 'RCT Power',
-          ),
-        );
-    _search = stream.listen(
+    _search = _discoverWithLock(recover).listen(
       (result) {
         if (_cancelled || _disposed) return;
         final candidate = result.device;
@@ -486,6 +485,26 @@ class Monitor extends ChangeNotifier {
       ),
       cancelOnError: true,
     );
+  }
+
+  Stream<DiscoveredInverter> _discoverWithLock(bool recover) async* {
+    final lock = _tryReadingLock() ?? await _waitForReadingLock();
+    if (lock == null) return;
+    try {
+      if (_cancelled || _disposed) return;
+      bool cancelled() => _cancelled || _disposed;
+      final scan = !recover ? _discoverEnergy : null;
+      yield* scan?.call(cancelled) ??
+          _discover(cancelled).map(
+            (device) => (
+              device: device,
+              connection: const InverterConnection(),
+              model: 'RCT Power',
+            ),
+          );
+    } finally {
+      _releaseReadingLock(lock);
+    }
   }
 
   void _finishSearch(String? message) {
@@ -538,12 +557,11 @@ class Monitor extends ChangeNotifier {
 
     ReceivePort? readingLock;
     try {
-      if (Platform.isAndroid) {
-        readingLock = await _acquireReadingLock(
-          wait: beforeBackgroundRead == null,
-        );
-        if (readingLock == null || _disposed) return false;
+      readingLock = _tryReadingLock();
+      if (readingLock == null && beforeBackgroundRead == null) {
+        readingLock = await _waitForReadingLock();
       }
+      if (readingLock == null || _disposed) return false;
       if (beforeBackgroundRead != null &&
           (!await beforeBackgroundRead() || _disposed)) {
         return false;
@@ -619,10 +637,7 @@ class Monitor extends ChangeNotifier {
     } on Exception {
       error = 'Die Daten konnten nicht abgerufen werden.';
     } finally {
-      if (readingLock != null) {
-        IsolateNameServer.removePortNameMapping(_readingLockName);
-        readingLock.close();
-      }
+      if (readingLock != null) _releaseReadingLock(readingLock);
       busy = false;
       _connectionFinished = null;
       finished.complete();
@@ -674,20 +689,31 @@ class Monitor extends ChangeNotifier {
     }
   }
 
-  Future<ReceivePort?> _acquireReadingLock({required bool wait}) async {
+  static void _releaseReadingLock(ReceivePort port) {
+    IsolateNameServer.removePortNameMapping(_readingLockName);
+    port.close();
+  }
+
+  static ReceivePort? _tryReadingLock() {
     final port = ReceivePort();
-    final elapsed = Stopwatch()..start();
-    while (!_disposed) {
-      if (IsolateNameServer.registerPortWithName(
-        port.sendPort,
-        _readingLockName,
-      )) {
-        return port;
-      }
-      if (!wait || elapsed.elapsed >= const Duration(seconds: 30)) break;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (IsolateNameServer.registerPortWithName(
+      port.sendPort,
+      _readingLockName,
+    )) {
+      return port;
     }
     port.close();
+    return null;
+  }
+
+  Future<ReceivePort?> _waitForReadingLock() async {
+    final elapsed = Stopwatch()..start();
+    while (elapsed.elapsed < const Duration(seconds: 30)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (_disposed || (searching && _cancelled)) return null;
+      final port = _tryReadingLock();
+      if (port != null) return port;
+    }
     return null;
   }
 

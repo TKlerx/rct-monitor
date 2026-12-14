@@ -130,7 +130,7 @@ class _SettingsPageState extends State<SettingsPage> {
           return;
         }
         if (wifi == null ||
-            !await monitor.refresh() ||
+            !await monitor.refreshForWifi(device) ||
             await widget.readWifi() != wifi) {
           _showWifiMessage(
             'WLAN oder Wechselrichter konnten nicht bestätigt werden.',
