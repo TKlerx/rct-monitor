@@ -87,6 +87,7 @@ void main() {
     addTearDown(settings.dispose);
     await monitor.restoreSetup();
     const wifi = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    var wifiAccessGranted = false;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('de'),
@@ -96,7 +97,7 @@ void main() {
           settings: settings,
           monitor: monitor,
           archive: _SettingsArchive(),
-          requestWifiAccess: () async => true,
+          requestWifiAccess: () async => wifiAccessGranted,
           readWifi: () async => wifi,
         ),
       ),
@@ -104,6 +105,13 @@ void main() {
     final toggle = find.widgetWithText(SwitchListTile, 'Im Hintergrund messen');
     final confirm = find.widgetWithText(TextButton, 'Bestätigen');
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Android-Einstellungen'), findsOneWidget);
+    expect(monitor.homeWifi, isNull);
+    wifiAccessGranted = true;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     await tester.tap(confirm);

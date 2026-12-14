@@ -74,8 +74,9 @@ const _english = {
   'Hintergrundmessung einrichten': 'Set up background sampling',
   'Android benötigt den Standortzugriff „Immer zulassen“, um das bestätigte WLAN auch bei geschlossener App zu erkennen. Die App speichert keine Standortkoordinaten.':
       'Android requires “Allow all the time” location access to recognize the confirmed Wi-Fi when the app is closed. The app does not store location coordinates.',
-  'Android hat den erforderlichen Standortzugriff nicht gewährt.':
-      'Android did not grant the required location access.',
+  'Erlaube in Android den präzisen Standortzugriff „Immer zulassen“ und versuche es erneut.':
+      'In Android settings, allow precise location all the time, then try again.',
+  'Android-Einstellungen': 'Android settings',
   'WLAN oder Wechselrichter konnten nicht bestätigt werden.':
       'Could not verify the Wi-Fi or the inverter.',
   'Heim-WLAN bestätigen': 'Confirm home Wi-Fi',

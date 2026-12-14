@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show openAppSettings;
 
 import 'ui_text.dart';
 
@@ -106,9 +108,19 @@ class _SettingsPageState extends State<SettingsPage> {
           return;
         }
         if (!await widget.requestWifiAccess()) {
-          _showWifiMessage(
-            'Android hat den erforderlichen Standortzugriff nicht gewährt.',
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const AppText(
+                  'Erlaube in Android den präzisen Standortzugriff „Immer zulassen“ und versuche es erneut.',
+                ),
+                action: SnackBarAction(
+                  label: context.tr('Android-Einstellungen'),
+                  onPressed: openAppSettings,
+                ),
+              ),
+            );
+          }
           return;
         }
         wifi = await widget.readWifi();
