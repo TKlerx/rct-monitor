@@ -430,7 +430,7 @@ void main() {
 
     await tester.tap(find.text('Weiter'));
     await tester.pumpAndSettle();
-    expect(find.text('Adresse des EMMA finden'), findsOneWidget);
+    expect(find.text('Adresse des Modbus-Endpunkts finden'), findsOneWidget);
     await tester.tap(find.text('Zurück'));
     await tester.pumpAndSettle();
     expect(find.text('Schritt 1 / 4'), findsOneWidget);

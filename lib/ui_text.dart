@@ -151,20 +151,21 @@ const _english = {
   'Zurück': 'Back',
   'Weiter': 'Next',
   'Modbus in FusionSolar aktivieren': 'Enable Modbus in FusionSolar',
-  'Öffnen Sie als Installateur die Anlage und wählen Sie am SmartAssistant (EMMA) „Konfiguration → Modbus TCP“. Aktivieren Sie die Verbindung. Tragen Sie für den Zugriff von diesem Handy dessen WLAN-IP als Client-IP ein. Die App verwendet lokales Modbus TCP ohne TLS.':
-      'Open the plant as an installer and select Configuration → Modbus TCP for the SmartAssistant (EMMA). Enable the connection. Enter this phone’s Wi-Fi IP as the client IP to allow access from this phone. The app uses local Modbus TCP without TLS.',
-  'FusionSolar → EMMA → Modbus TCP': 'FusionSolar → EMMA → Modbus TCP',
-  'Adresse des EMMA finden': 'Find the EMMA address',
-  'Öffnen Sie die Geräteliste Ihres Routers und suchen Sie nach EMMA, SmartAssistant oder HEMS. Verwenden Sie die private IP-Adresse aus dieser Liste und verbinden Sie das Handy mit demselben Heimnetz.':
-      'Open your router’s device list and look for EMMA, SmartAssistant or HEMS. Use the private IP address from that list and connect the phone to the same home network.',
-  'EMMA-IP und Port 502': 'EMMA IP and port 502',
-  'Geräteadresse des Wechselrichters prüfen': 'Check the inverter unit ID',
-  'Wählen Sie in FusionSolar den gewünschten SUN2000 unter dem EMMA aus. Lesen Sie in seiner Konfiguration die Modbus-ID ab. Bei mehreren Wechselrichtern wählen Sie für Batteriewerte den Wechselrichter mit Speicher.':
-      'Choose the SUN2000 under the EMMA in FusionSolar and read its Modbus ID in Configuration. If you have multiple inverters, choose the one connected to the battery to see its readings.',
-  'SUN2000 → Konfiguration → Modbus-ID': 'SUN2000 → Configuration → Modbus ID',
+  'Aktivieren Sie mit Installateurzugang Modbus TCP am EMMA, Smart Dongle oder Wechselrichter. Falls eine Client-IP verlangt wird, geben Sie die lokale IP des Handys oder PCs mit Solaranlage ein. Die App benötigt lokales Modbus TCP ohne TLS.':
+      'With installer access, enable Modbus TCP on the EMMA, Smart Dongle or inverter. If it asks for a client IP, enter the local IP of the phone or PC running Solaranlage. The app needs local Modbus TCP without TLS.',
+  'FusionSolar → Modbus TCP': 'FusionSolar → Modbus TCP',
+  'Adresse des Modbus-Endpunkts finden': 'Find the Modbus endpoint address',
+  'Suchen Sie im Router nach dem EMMA, Smart Dongle oder Wechselrichter, der Modbus bereitstellt. Verwenden Sie dessen private IP und den konfigurierten Port. Bei EMMA ist der Port üblicherweise 502.':
+      'Look in your router for the EMMA, Smart Dongle or inverter that provides Modbus. Use its private IP and configured port. EMMA usually uses port 502.',
+  'Lokale IP und Modbus-Port': 'Local IP and Modbus port',
+  'Verbindungsart und Geräteadresse wählen':
+      'Choose the connection mode and unit ID',
+  'Wählen Sie in der App „Über Huawei EMMA“ für die gesamte Anlage. Die App ermittelt die angeschlossenen Wechselrichter. Wählen Sie „Direkt am Wechselrichter“ für einen SUN2000 oder Smart Dongle und übernehmen Sie die Modbus-ID des gewünschten Wechselrichters aus FusionSolar.':
+      'Choose “Via Huawei EMMA” in the app for the whole site. The app detects the connected inverters. Choose “Direct to inverter” for a SUN2000 or Smart Dongle, and enter the desired inverter’s Modbus ID from FusionSolar.',
+  'Huawei SUN2000 → Verbindungsart': 'Huawei SUN2000 → Connection mode',
   'Verbindung in der App testen': 'Test the connection in the app',
-  'Wählen Sie in der App „Huawei SUN2000“. Geben Sie die IP des EMMA, Port 502 und die Modbus-ID des Wechselrichters ein. Tippen Sie auf „Verbinden und speichern“. Bei einem abgelehnten Port prüfen Sie die EMMA-Firmware und gegebenenfalls den kabelgebundenen Anschluss zum Router.':
-      'Choose Huawei SUN2000 in the app. Enter the EMMA IP, port 502 and the inverter’s Modbus ID. Tap Connect and save. If the port refuses the connection, check the EMMA firmware and, if applicable, the wired connection to the router.',
+  'Tippen Sie auf „Verbinden und speichern“ und vergleichen Sie die Live-Werte mit FusionSolar. Bei einem Verbindungsfehler prüfen Sie das Heimnetz, die Modbus-Freigabe, die Client-IP und den Port.':
+      'Tap “Connect and save” and compare live readings with FusionSolar. If the connection fails, check the home network, Modbus access, client IP and port.',
   'Huawei SUN2000 → Verbinden und speichern':
       'Huawei SUN2000 → Connect and save',
   'Der Modbus-TCP-Port lehnt die Verbindung ab. Prüfen Sie in FusionSolar, ob Modbus TCP am Wechselrichter, Smart Dongle oder EMMA aktiviert ist.':

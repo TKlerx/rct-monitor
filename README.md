@@ -4,6 +4,8 @@ App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawe
 
 ## Einrichten
 
+Die [Liste unterstützter Wechselrichter und die Einrichtungsanleitung](docs/supported-inverters.md) zeigen die nötigen Freigaben, Verbindungsdaten und lokalen Tests für RCT Power, Huawei SUN2000 und EMMA.
+
 1. Handy oder PC mit dem Heimnetz der Anlage verbinden.
 2. **Wechselrichter suchen** antippen und die eigene Anlage auswählen. Die Suche prüft ein privates lokales IPv4-/24-Netz auf RCT Power, Huawei EMMA und Huawei SUN2000 an gängigen Modbus-Ports mit Standard-Geräteadressen. Die App übernimmt die erkannte Verbindungsart. Die Suche lässt sich abbrechen.
 3. Für die manuelle Einrichtung **IP-Adresse eingeben** antippen. Das beendet auch eine laufende Suche. Die lokale IPv4-Adresse steht in der Geräteübersicht des Routers. **Verbinden und speichern** übernimmt die Adresse nach einem erfolgreichen Abruf.
@@ -74,7 +76,7 @@ Wenn die installierte APK mit einem anderen Schlüssel signiert ist, lehnt Andro
 ORG_GRADLE_PROJECT_rctPreviewInstall=true flutter build apk --release --target-platform android-arm64
 ```
 
-Die Vorschau besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Normale Builds behalten die bisherige App-ID und den Namen Solaranlage.
+Die Vorschau verwendet die App-ID `de.klerx.solarlocal.preview` und besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Der reguläre Build **Solaranlage** verwendet `de.klerx.solarlocal`.
 
 ## Android-Integrationstest
 
