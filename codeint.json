@@ -1,0 +1,13 @@
+{
+  "languages": [
+    { "plugin": "dart", "include": ["lib", "bin"] }
+  ],
+  "budgets": {
+    "production": {
+      "duplication": 0.006,
+      "erosion": 0.68,
+      "cognitive_complexity": 0.56,
+      "import_cycles": 0
+    }
+  }
+}

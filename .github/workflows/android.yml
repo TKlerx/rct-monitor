@@ -18,6 +18,8 @@ jobs:
       FLUTTER_SHA256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      - name: Check Dart duplication and complexity
+        run: npx --yes --package=codeint@0.13.0 codeint check --format text
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
@@ -40,8 +42,23 @@ jobs:
       - name: Analyze and test
         run: |
           flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed bin lib test tool
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Run targeted mutation tests
+        shell: bash
+        run: |
+          dart pub global activate mutation_test 1.8.1
+          mkdir -p build/quality
+          dart pub global run mutation_test --no-builtin --verbose --format none \
+            --output build/quality/mutation tool/mutation.xml | tee build/quality/mutation.log
+          # A refactor must not silently stop applying any of the six rules.
+          if ! grep -qx 'Total tests: 6' build/quality/mutation.log ||
+             ! grep -qx 'Timeouts: 0' build/quality/mutation.log; then
+            echo 'Expected six mutation tests with no timeouts.' >&2
+            exit 1
+          fi
+          git diff --exit-code HEAD -- bin lib
       - name: Build Android APK
         run: flutter build apk --release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
