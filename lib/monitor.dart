@@ -356,28 +356,37 @@ class Monitor extends ChangeNotifier {
         final wifi = await currentWifi();
         if (wifi == null || !homeWifi.contains(wifi)) return false;
         final settings = await SharedPreferences.getInstance();
-        await settings.reload();
-        final stored = settings.getString(_profilesPreference);
-        if (stored == null) return false;
-        final data = jsonDecode(stored);
-        // A foreground change can revoke consent while this worker is starting.
-        return data is Map &&
-            data['active'] == device.serial &&
-            data['profiles'] is List &&
-            (data['profiles'] as List).any(
-              (item) =>
-                  item is Map &&
-                  item['serial'] == device.serial &&
-                  item['address'] == device.address &&
-                  mapEquals(
-                    connection.toJson(),
-                    InverterConnection.fromJson(item).toJson(),
-                  ) &&
-                  _allowsWifi(item, wifi),
-            ) &&
-            await currentWifi() == wifi;
+        // Approval can change during either asynchronous Wi-Fi lookup.
+        return await _stillApproved(settings, device, wifi) &&
+            await currentWifi() == wifi &&
+            await _stillApproved(settings, device, wifi);
       },
     );
+  }
+
+  Future<bool> _stillApproved(
+    SharedPreferences settings,
+    InverterCandidate device,
+    HomeWifi wifi,
+  ) async {
+    await settings.reload();
+    final stored = settings.getString(_profilesPreference);
+    if (stored == null) return false;
+    final data = jsonDecode(stored);
+    return data is Map &&
+        data['active'] == device.serial &&
+        data['profiles'] is List &&
+        (data['profiles'] as List).any(
+          (item) =>
+              item is Map &&
+              item['serial'] == device.serial &&
+              item['address'] == device.address &&
+              mapEquals(
+                connection.toJson(),
+                InverterConnection.fromJson(item).toJson(),
+              ) &&
+              _allowsWifi(item, wifi),
+        );
   }
 
   static bool _allowsWifi(Map profile, HomeWifi wifi) {
