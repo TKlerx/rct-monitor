@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart'
     show openAppSettings;
@@ -102,7 +103,7 @@ class _SettingsPageState extends State<SettingsPage> {
         if (!await _confirm(
           'Hintergrundmessung einrichten',
           const AppText(
-            'Android benötigt den Standortzugriff „Immer zulassen“, um das bestätigte WLAN auch bei geschlossener App zu erkennen. Die App speichert keine Standortkoordinaten.',
+            'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.',
           ),
         )) {
           return;
@@ -194,6 +195,17 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ) ==
         true;
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    const channel = MethodChannel('rct_monitor/privacy');
+    final opened = await channel.invokeMethod<bool>('openPrivacyPolicy');
+    if (!mounted || opened == true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: AppText('Der Browser konnte nicht geöffnet werden.'),
+      ),
+    );
   }
 
   void _showWifiMessage(String message) {
@@ -568,6 +580,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: const Icon(Icons.chevron_right),
                     title: const AppText('Demo ansehen'),
                   ),
+                  if (defaultTargetPlatform == TargetPlatform.android)
+                    ListTile(
+                      onTap: _openPrivacyPolicy,
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      trailing: const Icon(Icons.open_in_new),
+                      title: const AppText('Datenschutzerklärung'),
+                    ),
                 ]),
               ],
             ),

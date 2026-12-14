@@ -18,6 +18,8 @@ Unter **Einstellungen → Geräte und Verbindungen → Im Hintergrund messen** k
 
 Der Schalter pausiert die Hintergrundmessung und behält die WLAN-Bestätigung. Unter **Gespeicherte Wechselrichter** stehen die IP-Adresse und das bestätigte Heim-WLAN beim jeweiligen Profil. Über **Heim-WLAN entfernen** lässt sich die Bestätigung auch bei einem inaktiven Profil löschen. Damit endet die Hintergrundmessung dieses Wechselrichters.
 
+Die [Datenschutzerklärung](PRIVACY.md) beschreibt die lokal gespeicherten Daten. Die [Play-Beta-Unterlagen](docs/play-closed-beta.md) enthalten den Store-Text, Testanweisungen und den Entwurf zur Standortfreigabe.
+
 Unter **Verlauf** stehen lokal aufgezeichnete Werte auch offline bereit. Pro Gerät und Fünf-Minuten-Intervall bleibt der letzte erfolgreiche Abruf erhalten. Die Zeitreihe lässt sich als CSV exportieren. Die Einstellungen bieten eine wiederherstellbare Sicherung der Messwerte und Anzeigeoptionen. Der [Abruf früherer Werte aus dem Geräte-Logger](docs/historical-data.md) steht noch aus. **Demo ansehen** öffnet Beispieldaten ohne Verbindung zur Anlage.
 
 Die Batteriekachel öffnet den Akkuverlauf mit Ladezustand und Kapazität. **Mehr Werte** bietet dort unter anderem Lade- und Entladeleistung, Spannung und Temperatur. Im allgemeinen Verlauf können Tageszähler und geschätzte Quoten ausgewählt werden. Die **Verbindungsdiagnose** in den Einstellungen zeigt den letzten erfolgreichen Abruf und erlaubt eine erneute Prüfung.

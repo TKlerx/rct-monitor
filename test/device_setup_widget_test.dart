@@ -88,6 +88,7 @@ void main() {
     await monitor.restoreSetup();
     const wifi = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
     var wifiAccessGranted = false;
+    var permissionRequests = 0;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('de'),
@@ -97,18 +98,37 @@ void main() {
           settings: settings,
           monitor: monitor,
           archive: _SettingsArchive(),
-          requestWifiAccess: () async => wifiAccessGranted,
+          requestWifiAccess: () async {
+            permissionRequests++;
+            return wifiAccessGranted;
+          },
           readWifi: () async => wifi,
         ),
       ),
     );
     final toggle = find.widgetWithText(SwitchListTile, 'Im Hintergrund messen');
     final confirm = find.widgetWithText(TextButton, 'Bestätigen');
+    expect(find.text('Datenschutzerklärung'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('WLAN-Namen und Zugangspunktkennung'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('auch wenn die App geschlossen ist'),
+      findsOneWidget,
+    );
+    expect(permissionRequests, 0);
+    await tester.tap(find.widgetWithText(TextButton, 'Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(permissionRequests, 0);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
+    expect(permissionRequests, 1);
     expect(find.text('Android-Einstellungen'), findsOneWidget);
     expect(monitor.homeWifi, isNull);
     wifiAccessGranted = true;

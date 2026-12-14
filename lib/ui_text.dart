@@ -72,8 +72,10 @@ const _english = {
   'Im Hintergrund messen': 'Record in the background',
   'Nur am bestätigten Heim-WLAN': 'Only on the confirmed home Wi-Fi',
   'Hintergrundmessung einrichten': 'Set up background sampling',
-  'Android benötigt den Standortzugriff „Immer zulassen“, um das bestätigte WLAN auch bei geschlossener App zu erkennen. Die App speichert keine Standortkoordinaten.':
-      'Android requires “Allow all the time” location access to recognize the confirmed Wi-Fi when the app is closed. The app does not store location coordinates.',
+  'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.':
+      'Solaranlage uses Android location access to read the Wi-Fi network name and access point identifier even when the app is closed or not in use. This lets the app save background readings only on your confirmed home Wi-Fi. Wi-Fi data stays on this device. The app does not read GPS coordinates.',
+  'Datenschutzerklärung': 'Privacy policy',
+  'Der Browser konnte nicht geöffnet werden.': 'Could not open the browser.',
   'Erlaube in Android den präzisen Standortzugriff „Immer zulassen“ und versuche es erneut.':
       'In Android settings, allow precise location all the time, then try again.',
   'Android-Einstellungen': 'Android settings',
