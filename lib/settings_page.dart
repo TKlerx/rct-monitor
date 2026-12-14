@@ -587,6 +587,18 @@ class _SettingsPageState extends State<SettingsPage> {
                       trailing: const Icon(Icons.open_in_new),
                       title: const AppText('Datenschutzerklärung'),
                     ),
+                  ListTile(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SelectionArea(
+                          child: LicensePage(applicationName: 'Solaranlage'),
+                        ),
+                      ),
+                    ),
+                    leading: const Icon(Icons.article_outlined),
+                    trailing: const Icon(Icons.chevron_right),
+                    title: const AppText('Open-Source-Lizenzen'),
+                  ),
                 ]),
               ],
             ),

@@ -1,0 +1,10 @@
+Linux networking dependencies · Linux-Netzwerkbibliotheken
+
+The corresponding source code is available under the Mozilla Public License 2.0.
+Der zugehörige Quellcode steht unter der Mozilla Public License 2.0 zur Verfügung.
+
+dbus 0.8.1
+https://pub.dev/api/archives/dbus-0.8.1.tar.gz
+
+nm 0.6.0
+https://pub.dev/api/archives/nm-0.6.0.tar.gz

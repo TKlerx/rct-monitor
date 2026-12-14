@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'ui_text.dart';
@@ -28,6 +31,13 @@ import 'settings_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Linux source code: dbus and nm',
+      'dbus',
+      'nm',
+    ], await rootBundle.loadString('licenses/Linux-networking-sources.txt'));
+  });
   final settings = AppSettings();
   unawaited(settings.restore());
   runApp(

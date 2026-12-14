@@ -4,6 +4,8 @@
 
 Use the **Closed testing** track and the regular Android ID **`de.klerx.solarlocal`**, target API **36**. Merge the reviewed changes from [#16](https://github.com/TKlerx/solar-local/pull/16) and [#19](https://github.com/TKlerx/solar-local/pull/19) into `dev` once they are ready. Tag the exact tested source and build its release App Bundle using the real upload key. Keep it as the candidate for subsequent promotion to Production. Use the next unused version code in Play Console. [Play release guide](https://support.google.com/googleplay/android-developer/answer/9859348) · [Android target API](https://support.google.com/googleplay/android-developer/answer/11926878)
 
+Before uploading, run `python tool/check_android_notices.py build/app/outputs/bundle/release/app-release.aab`. The check verifies the bundled license texts and the Linux source URLs against the locked dependency versions. The app displays them under **Settings → Open-source licenses**.
+
 In Play Console, create the app as **Solaranlage**. Add the tester email list or Google Group, enable the intended countries, and share the opt-in link after the release becomes available. For a newly registered personal account, keep at least 12 testers continuously opted in for 14 days before applying for production access. [Closed testing setup](https://support.google.com/googleplay/android-developer/answer/9845334) · [Personal account testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
 
 ## Listing copy

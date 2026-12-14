@@ -75,6 +75,7 @@ const _english = {
   'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.':
       'Solaranlage uses Android location access to read the Wi-Fi network name and access point identifier even when the app is closed or not in use. This lets the app save background readings only on your confirmed home Wi-Fi. Wi-Fi data stays on this device. The app does not read GPS coordinates.',
   'Datenschutzerklärung': 'Privacy policy',
+  'Open-Source-Lizenzen': 'Open-source licenses',
   'Der Browser konnte nicht geöffnet werden.': 'Could not open the browser.',
   'Erlaube in Android den präzisen Standortzugriff „Immer zulassen“ und versuche es erneut.':
       'In Android settings, allow precise location all the time, then try again.',
