@@ -1,4 +1,4 @@
-package de.rctmonitor.rct_monitor
+package de.klerx.solarlocal
 
 import android.app.Activity
 import android.content.Intent

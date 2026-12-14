@@ -9,7 +9,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_ID = "de.rctmonitor.rct_monitor"
+APP_ID = "de.klerx.solarlocal"
 TEST = "integration_test/live_monitor_test.dart"
 SIMULATOR = (
     "rctclient[cli] @ git+https://github.com/svalouch/python-rctclient.git"
