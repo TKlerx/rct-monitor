@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>lib/inverter_connection.dart</file>
+    <file>lib/rct_client.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" timeout="120">flutter test --no-pub test/inverter_connection_test.dart test/probe_test.dart</command>
+  </commands>
+  <rules>
+    <literal id="port-minimum" text="port &gt;= 1 &amp;&amp;">
+      <mutation text="port &gt; 1 &amp;&amp;"/>
+    </literal>
+    <literal id="port-maximum" text="port &lt;= 65535 &amp;&amp;">
+      <mutation text="port &lt;= 65536 &amp;&amp;"/>
+    </literal>
+    <literal id="unit-minimum" text="unitId &gt;= 0 &amp;&amp;">
+      <mutation text="unitId &gt; 0 &amp;&amp;"/>
+    </literal>
+    <literal id="unit-maximum" text="unitId &lt;= 247 &amp;&amp;">
+      <mutation text="unitId &lt;= 248 &amp;&amp;"/>
+    </literal>
+    <literal id="rct-defaults" text="(port == 8899 &amp;&amp; unitId == 1)">
+      <mutation text="(port == 8899 || unitId == 1)"/>
+    </literal>
+    <literal id="rct-checksum" text="if (_crc(frame, crcOffset) == frame.getUint16(crcOffset)) yield frame;">
+      <mutation text="yield frame;"/>
+    </literal>
+  </rules>
+  <threshold failure="100"/>
+</mutations>

@@ -95,6 +95,30 @@ Der Probe liest Seriennummer und AC-Leistung. Für den ersten Befehl kann in ein
 uvx --from "rctclient[cli] @ git+https://github.com/svalouch/python-rctclient.git@636aabf077998f2e79f120acba3fcca160ff2026" rctclient simulator
 ```
 
+## Codequalität
+
+Die Android-Validierung prüft Dart-Formatierung, Analyse, Tests und die folgenden Grenzwerte für den Produktionscode in `bin/` und `lib/`. Die Grenzwerte liegen knapp über dem Stand bei Einführung der Prüfung.
+
+| Codeint-Messwert | Obergrenze |
+| --- | ---: |
+| Duplizierte Quelltextzeilen | 0,6 % |
+| Gewichteter Anteil von Funktionen mit hoher zyklomatischer Komplexität (Codeint-Erosion) | 68 % |
+| Kognitive Komplexität nach Codeint | 56 % |
+| Zyklische Imports | 0 % |
+
+```sh
+npx --yes --package=codeint@0.13.0 codeint check --format text
+dart format --output=none --set-exit-if-changed bin lib test tool
+```
+
+Der gezielte Mutationstest verändert sechs Stellen in der Verbindungsvalidierung und der RCT-Prüfsumme. Die Tests müssen alle sechs Änderungen ohne Zeitüberschreitung erkennen. Das Werkzeug ändert die geprüften Dateien vorübergehend. Führe es in einem sauberen Checkout aus.
+
+```sh
+flutter pub get --enforce-lockfile
+dart pub global activate mutation_test 1.8.1
+dart pub global run mutation_test --no-builtin --format none --output build/quality/mutation tool/mutation.xml
+```
+
 ## Planung
 
 - [Spec Kit](https://github.com/github/spec-kit) ist für Codex eingerichtet. Siehe [Constitution](.specify/memory/constitution.md), [erste Spezifikation](specs/001-local-monitoring/spec.md) und [Implementierungsplan](specs/001-local-monitoring/plan.md).
