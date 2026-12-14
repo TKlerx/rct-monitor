@@ -58,6 +58,7 @@ jobs:
             echo 'Expected six mutation tests with no timeouts.' >&2
             exit 1
           fi
+          git diff --exit-code HEAD -- bin lib
       - name: Build Android APK
         run: flutter build apk --release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
