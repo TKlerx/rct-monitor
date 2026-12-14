@@ -16,6 +16,7 @@ import 'huawei_client.dart';
 import 'home_wifi.dart';
 
 typedef InverterReader = Future<EnergyReading> Function(String address);
+typedef _WifiSampling = ({HomeWifi wifi, bool enabled});
 
 class Monitor extends ChangeNotifier {
   Monitor(
@@ -35,7 +36,7 @@ class Monitor extends ChangeNotifier {
   static const _readingLockName = 'rct_monitor.energy_read';
   final HuaweiReader _huaweiRead;
   final Map<String, InverterConnection> _connections = {};
-  final Map<String, HomeWifi> _homeNetworks = {};
+  final Map<String, _WifiSampling> _homeNetworks = {};
   final InverterReader _read;
   final InverterDiscovery _discover;
   final EnergyInverterDiscovery? _discoverEnergy;
@@ -62,8 +63,11 @@ class Monitor extends ChangeNotifier {
   String? get address => _device?.address;
   String? get serial => _device?.serial;
   List<InverterCandidate> get profiles => List.unmodifiable(_profiles.values);
-  HomeWifi? get homeWifi => _homeNetworks[serial];
-  bool get hasHomeWifi => _homeNetworks.isNotEmpty;
+  HomeWifi? homeWifiFor(String? serial) => _homeNetworks[serial]?.wifi;
+  HomeWifi? get homeWifi => homeWifiFor(serial);
+  bool get backgroundSampling => _homeNetworks[serial]?.enabled ?? false;
+  bool get hasBackgroundSampling =>
+      _homeNetworks.values.any((entry) => entry.enabled);
 
   InverterConnection connectionFor(String? serial) =>
       _connections[serial] ?? const InverterConnection();
@@ -100,7 +104,7 @@ class Monitor extends ChangeNotifier {
         }
         final restored = <String, InverterCandidate>{};
         final connections = <String, InverterConnection>{};
-        final homeNetworks = <String, HomeWifi>{};
+        final homeNetworks = <String, _WifiSampling>{};
         for (final item in data['profiles'] as List) {
           if (item is! Map) {
             throw const FormatException('Invalid saved profile');
@@ -178,7 +182,7 @@ class Monitor extends ChangeNotifier {
     InverterCandidate? active,
     Map<String, InverterCandidate> profiles,
     Map<String, InverterConnection> connections, {
-    Map<String, HomeWifi>? homeNetworks,
+    Map<String, _WifiSampling>? homeNetworks,
   }) async {
     final settings = await SharedPreferences.getInstance();
     if (_disposed) return false;
@@ -194,10 +198,11 @@ class Monitor extends ChangeNotifier {
               ...(connections[profile.serial] ?? const InverterConnection())
                   .toJson(),
               if ((homeNetworks ?? _homeNetworks)[profile.serial]
-                  case final wifi?)
+                  case final entry?)
                 'homeWifi': {
-                  'name': wifi.name,
-                  'accessPoint': wifi.accessPoint,
+                  'name': entry.wifi.name,
+                  'accessPoint': entry.wifi.accessPoint,
+                  'enabled': entry.enabled,
                 },
             },
         ],
@@ -221,19 +226,29 @@ class Monitor extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> setHomeWifi(InverterCandidate device, HomeWifi? wifi) async {
-    if (busy || searching || _disposed || _device != device) return false;
+  Future<bool> setHomeWifi(
+    InverterCandidate device,
+    HomeWifi? wifi, {
+    bool enabled = true,
+  }) async {
+    if (busy ||
+        searching ||
+        _disposed ||
+        _profiles[device.serial] != device ||
+        (enabled && wifi != null && _device != device)) {
+      return false;
+    }
     final networks = {..._homeNetworks};
     if (wifi == null) {
       networks.remove(device.serial);
     } else {
-      networks[device.serial] = wifi;
+      networks[device.serial] = (wifi: wifi, enabled: enabled);
     }
     busy = true;
     _notify();
     try {
       return await _saveProfiles(
-        device,
+        _device,
         {..._profiles},
         {..._connections},
         homeNetworks: networks,
@@ -244,11 +259,13 @@ class Monitor extends ChangeNotifier {
     }
   }
 
-  static HomeWifi? _storedHomeWifi(Map profile) {
+  static _WifiSampling? _storedHomeWifi(Map profile) {
     final network = profile['homeWifi'];
-    return network is Map
-        ? parseHomeWifi(network['name'], network['accessPoint'])
-        : null;
+    if (network is! Map) return null;
+    final wifi = parseHomeWifi(network['name'], network['accessPoint']);
+    return wifi == null
+        ? null
+        : (wifi: wifi, enabled: network['enabled'] == true);
   }
 
   Future<void> restoreProfiles(Object? data) async {
@@ -295,7 +312,12 @@ class Monitor extends ChangeNotifier {
   ) async {
     final device = _device;
     final confirmedWifi = homeWifi;
-    if (device == null || confirmedWifi == null || archive == null) return;
+    if (device == null ||
+        confirmedWifi == null ||
+        !backgroundSampling ||
+        archive == null) {
+      return;
+    }
     final latest = reading;
     if (latest != null &&
         DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
@@ -323,7 +345,7 @@ class Monitor extends ChangeNotifier {
                     connection.toJson(),
                     InverterConnection.fromJson(item).toJson(),
                   ) &&
-                  _storedHomeWifi(item) == confirmedWifi,
+                  _storedHomeWifi(item) == (wifi: confirmedWifi, enabled: true),
             ) &&
             await currentWifi() == confirmedWifi;
       },

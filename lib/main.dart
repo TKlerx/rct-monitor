@@ -208,7 +208,7 @@ class _MonitorPageState extends State<_MonitorPage> {
   Future<void> _restore() async {
     await Future.wait([_monitor.restoreSetup(), _wallbox.restore()]);
     if (!mounted) return;
-    if (_monitor.hasHomeWifi) {
+    if (_monitor.hasBackgroundSampling) {
       unawaited(scheduleBackgroundSampling(true).onError<Exception>((_, _) {}));
     }
     setState(() => _restoring = false);

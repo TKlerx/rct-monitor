@@ -79,6 +79,11 @@ const _english = {
   'WLAN oder Wechselrichter konnten nicht bestätigt werden.':
       'Could not verify the Wi-Fi or the inverter.',
   'Heim-WLAN bestätigen': 'Confirm home Wi-Fi',
+  'Heim-WLAN': 'Home Wi-Fi',
+  'Heim-WLAN entfernen': 'Remove home Wi-Fi',
+  'Heim-WLAN entfernen?': 'Remove home Wi-Fi?',
+  'Damit enden die Hintergrundmessungen für diesen Wechselrichter.':
+      'This stops background sampling for this inverter.',
   'Diesen Zugangspunkt für Hintergrundmessungen dieses Wechselrichters verwenden?':
       'Use this access point for this inverter’s background samples?',
   'Die Einstellung konnte nicht gespeichert werden.':

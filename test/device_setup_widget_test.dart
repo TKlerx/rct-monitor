@@ -117,6 +117,16 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(monitor.homeWifi, wifi);
+    await tester.tap(find.text('Gespeicherte Wechselrichter'));
+    await tester.pumpAndSettle();
+    expect(find.text('RCT Power · 192.168.10.8'), findsOneWidget);
+    expect(find.text('Heim-WLAN: ${wifi.name}'), findsOneWidget);
+    await tester.tap(find.byTooltip('Heim-WLAN entfernen'));
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     expect(monitor.homeWifi, isNull);
   });
 

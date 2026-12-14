@@ -58,7 +58,12 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'inverter': [device.address, serial],
       });
-      final setup = Monitor((_) async => sample(0).energy);
+      final setup = Monitor(
+        (address) async => sample(
+          0,
+          serial: address == device.address ? serial : 'OTHER',
+        ).energy,
+      );
       addTearDown(setup.dispose);
       await setup.restoreSetup();
       var reads = 0;
@@ -92,7 +97,8 @@ void main() {
       );
       expect(reads, 0);
 
-      expect(await setup.setHomeWifi(device, null), isTrue);
+      expect(await setup.setHomeWifi(device, home, enabled: false), isTrue);
+      expect(setup.homeWifi, home);
       await worker.refreshInBackground(() async => home);
       expect(reads, 0);
       expect(await setup.setHomeWifi(device, home), isTrue);
@@ -108,7 +114,14 @@ void main() {
         1,
       );
 
+      expect(
+        await setup.connect('192.168.10.9', expectedSerial: 'OTHER'),
+        isTrue,
+      );
+      expect(setup.homeWifiFor(serial), home);
       expect(await setup.setHomeWifi(device, null), isTrue);
+      expect(setup.homeWifiFor(serial), isNull);
+      expect(setup.serial, 'OTHER');
       final nextWorker = Monitor((_) async {
         reads++;
         return sample(0).energy;

@@ -75,14 +75,27 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Future<void> _setBackgroundSampling(Monitor monitor, bool enabled) async {
-    final address = monitor.address;
-    final serial = monitor.serial;
+  Future<void> _setBackgroundSampling(
+    Monitor monitor,
+    bool enabled, {
+    InverterCandidate? profile,
+  }) async {
+    final address = profile?.address ?? monitor.address;
+    final serial = profile?.serial ?? monitor.serial;
     if (address == null || serial == null || _confirmingWifi) return;
     final device = (address: address, serial: serial);
     setState(() => _confirmingWifi = true);
     try {
-      HomeWifi? wifi;
+      HomeWifi? wifi = profile == null ? monitor.homeWifi : null;
+      if (profile != null &&
+          !await _confirm(
+            'Heim-WLAN entfernen?',
+            const AppText(
+              'Damit enden die Hintergrundmessungen für diesen Wechselrichter.',
+            ),
+          )) {
+        return;
+      }
       if (enabled) {
         if (!await _confirm(
           'Hintergrundmessung einrichten',
@@ -133,11 +146,11 @@ class _SettingsPageState extends State<SettingsPage> {
         await scheduleBackgroundSampling(true);
       }
       if (!mounted) return;
-      if (!await monitor.setHomeWifi(device, wifi)) {
+      if (!await monitor.setHomeWifi(device, wifi, enabled: enabled)) {
         _showWifiMessage('Die Einstellung konnte nicht gespeichert werden.');
         return;
       }
-      if (!enabled && !monitor.hasHomeWifi) {
+      if (!enabled && !monitor.hasBackgroundSampling) {
         await scheduleBackgroundSampling(false);
       }
     } on Exception {
@@ -272,7 +285,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 monitor.homeWifi?.name ??
                                     context.tr('Nur am bestätigten Heim-WLAN'),
                               ),
-                              value: monitor.homeWifi != null,
+                              value: monitor.backgroundSampling,
                               onChanged:
                                   _confirmingWifi ||
                                       monitor.searching ||
@@ -301,6 +314,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                         Text(
                                           '${monitor.connectionFor(profile.serial).label} · ${profile.address}',
                                         ),
+                                        if (monitor.homeWifiFor(profile.serial)
+                                            case final wifi?)
+                                          Text(
+                                            '${context.tr('Heim-WLAN')}: ${wifi.name}',
+                                          ),
                                         if (_connectingProfile ==
                                             profile.serial)
                                           const AppText(
@@ -312,7 +330,26 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ],
                                     ),
                                     selected: profile.serial == monitor.serial,
-                                    trailing: profile.serial == monitor.serial
+                                    trailing:
+                                        monitor.homeWifiFor(profile.serial) !=
+                                            null
+                                        ? IconButton(
+                                            tooltip: context.tr(
+                                              'Heim-WLAN entfernen',
+                                            ),
+                                            icon: const Icon(Icons.wifi_off),
+                                            onPressed:
+                                                _confirmingWifi ||
+                                                    monitor.busy ||
+                                                    monitor.searching
+                                                ? null
+                                                : () => _setBackgroundSampling(
+                                                    monitor,
+                                                    false,
+                                                    profile: profile,
+                                                  ),
+                                          )
+                                        : profile.serial == monitor.serial
                                         ? const Icon(Icons.check)
                                         : const Icon(Icons.chevron_right),
                                     onTap:
