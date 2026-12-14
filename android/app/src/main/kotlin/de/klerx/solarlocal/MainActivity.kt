@@ -1,9 +1,11 @@
-package de.rctmonitor.rct_monitor
+package de.klerx.solarlocal
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +17,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rct_monitor/privacy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openPrivacyPolicy") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val policy = Uri.parse("https://github.com/TKlerx/solar-local/blob/dev/PRIVACY.md")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, policy))
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rct_monitor/lan")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

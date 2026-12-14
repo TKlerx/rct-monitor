@@ -1,12 +1,19 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show openAppSettings;
 
 import 'ui_text.dart';
 
 import 'app_settings.dart';
 import 'archive_documents.dart';
+import 'background_sampling.dart';
 import 'demo_page.dart';
 import 'energy_archive.dart';
 import 'home_button.dart';
+import 'home_wifi.dart';
 import 'inverter_discovery.dart';
 import 'monitor.dart';
 import 'huawei_setup_guide.dart';
@@ -20,12 +27,16 @@ class SettingsPage extends StatefulWidget {
     this.archive,
     this.monitor,
     this.wallbox,
+    this.requestWifiAccess = requestBackgroundWifiAccess,
+    this.readWifi = currentHomeWifi,
   });
 
   final AppSettings settings;
   final EnergyArchive? archive;
   final Monitor? monitor;
   final WallboxMonitor? wallbox;
+  final Future<bool> Function() requestWifiAccess;
+  final Future<HomeWifi?> Function() readWifi;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -33,6 +44,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool _busy = false;
+  bool _confirmingWifi = false;
   Future<int>? _count;
   Future<int>? _size;
   String? _connectingProfile;
@@ -64,6 +76,150 @@ class _SettingsPageState extends State<SettingsPage> {
         _profileError = (serial: profile.serial, message: message);
       }
     });
+  }
+
+  Future<void> _setBackgroundSampling(
+    Monitor monitor,
+    bool enabled, {
+    InverterCandidate? profile,
+    HomeWifi? remove,
+  }) async {
+    final address = profile?.address ?? monitor.address;
+    final serial = profile?.serial ?? monitor.serial;
+    if (address == null || serial == null || _confirmingWifi) return;
+    final device = (address: address, serial: serial);
+    setState(() => _confirmingWifi = true);
+    try {
+      final points = {...monitor.homeWifiFor(serial)};
+      if (remove != null) {
+        if (!await _confirm(
+          'Zugangspunkt entfernen?',
+          Text('${remove.name}\n${remove.accessPoint}'),
+        )) {
+          return;
+        }
+        points.remove(remove);
+      } else if (enabled) {
+        if (!await _confirm(
+          'Hintergrundmessung einrichten',
+          const AppText(
+            'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.',
+          ),
+        )) {
+          return;
+        }
+        if (!await widget.requestWifiAccess()) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const AppText(
+                  'Erlaube in Android den präzisen Standortzugriff „Immer zulassen“ und versuche es erneut.',
+                ),
+                action: SnackBarAction(
+                  label: context.tr('Android-Einstellungen'),
+                  onPressed: openAppSettings,
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        final wifi = await widget.readWifi();
+        if (monitor.backgroundSampling && points.contains(wifi)) {
+          _showWifiMessage('Dieser Zugangspunkt ist bereits bestätigt.');
+          return;
+        }
+        if (wifi == null ||
+            !await monitor.refreshForWifi(device) ||
+            await widget.readWifi() != wifi) {
+          _showWifiMessage(
+            'WLAN oder Wechselrichter konnten nicht bestätigt werden.',
+          );
+          return;
+        }
+        if (!await _confirm(
+          'Heim-WLAN bestätigen',
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(wifi.name),
+              Text(wifi.accessPoint),
+              const SizedBox(height: 8),
+              const AppText(
+                'Diesen Zugangspunkt für Hintergrundmessungen dieses Wechselrichters verwenden?',
+              ),
+            ],
+          ),
+        )) {
+          return;
+        }
+        if (await widget.readWifi() != wifi) {
+          _showWifiMessage(
+            'WLAN oder Wechselrichter konnten nicht bestätigt werden.',
+          );
+          return;
+        }
+        points.add(wifi);
+        // Schedule first. A worker cannot poll until the confirmed profile is saved.
+        await scheduleBackgroundSampling(true);
+      }
+      if (!mounted) return;
+      if (!await monitor.setHomeWifi(device, points, enabled: enabled)) {
+        _showWifiMessage('Die Einstellung konnte nicht gespeichert werden.');
+        return;
+      }
+      if (!monitor.hasBackgroundSampling) {
+        await scheduleBackgroundSampling(false);
+      }
+    } on Exception {
+      _showWifiMessage(
+        'Die Hintergrundmessung konnte nicht eingerichtet werden.',
+      );
+    } finally {
+      if (mounted) setState(() => _confirmingWifi = false);
+    }
+  }
+
+  Future<bool> _confirm(String title, Widget content) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: AppText(title),
+            content: content,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const AppText('Abbrechen'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const AppText('Bestätigen'),
+              ),
+            ],
+          ),
+        ) ==
+        true;
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    const channel = MethodChannel('rct_monitor/privacy');
+    final opened = await channel.invokeMethod<bool>('openPrivacyPolicy');
+    if (!mounted || opened == true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: AppText('Der Browser konnte nicht geöffnet werden.'),
+      ),
+    );
+  }
+
+  void _showWifiMessage(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: AppText(message)));
+    }
   }
 
   Future<void> _backup({required bool restore}) async {
@@ -149,6 +305,48 @@ class _SettingsPageState extends State<SettingsPage> {
                       listenable: monitor,
                       builder: (context, _) => Column(
                         children: [
+                          if (defaultTargetPlatform == TargetPlatform.android &&
+                              monitor.serial != null &&
+                              widget.archive != null) ...[
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const AppText('Im Hintergrund messen'),
+                              subtitle: Text(
+                                monitor.homeWifi.isNotEmpty
+                                    ? monitor.homeWifi
+                                          .map((wifi) => wifi.name)
+                                          .toSet()
+                                          .join(', ')
+                                    : context.tr(
+                                        'Nur am bestätigten Heim-WLAN',
+                                      ),
+                              ),
+                              value: monitor.backgroundSampling,
+                              onChanged:
+                                  _confirmingWifi ||
+                                      monitor.searching ||
+                                      monitor.busy
+                                  ? null
+                                  : (enabled) => _setBackgroundSampling(
+                                      monitor,
+                                      enabled,
+                                    ),
+                            ),
+                            if (monitor.backgroundSampling)
+                              TextButton.icon(
+                                icon: const Icon(Icons.add),
+                                label: const AppText(
+                                  'Aktuellen Zugangspunkt hinzufügen',
+                                ),
+                                onPressed:
+                                    _confirmingWifi ||
+                                        monitor.searching ||
+                                        monitor.busy
+                                    ? null
+                                    : () =>
+                                          _setBackgroundSampling(monitor, true),
+                              ),
+                          ],
                           if (monitor.profiles.isNotEmpty)
                             ExpansionTile(
                               tilePadding: EdgeInsets.zero,
@@ -156,7 +354,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 'Gespeicherte Wechselrichter',
                               ),
                               children: [
-                                for (final profile in monitor.profiles)
+                                for (final profile in monitor.profiles) ...[
                                   ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(profile.serial),
@@ -189,6 +387,34 @@ class _SettingsPageState extends State<SettingsPage> {
                                         : () =>
                                               _selectProfile(monitor, profile),
                                   ),
+                                  for (final wifi in monitor.homeWifiFor(
+                                    profile.serial,
+                                  ))
+                                    ListTile(
+                                      leading: const Icon(Icons.wifi),
+                                      title: Text(wifi.name),
+                                      subtitle: Text(wifi.accessPoint),
+                                      trailing: IconButton(
+                                        tooltip: context.tr(
+                                          'Zugangspunkt entfernen',
+                                        ),
+                                        icon: const Icon(Icons.wifi_off),
+                                        onPressed:
+                                            _confirmingWifi ||
+                                                monitor.busy ||
+                                                monitor.searching
+                                            ? null
+                                            : () => _setBackgroundSampling(
+                                                monitor,
+                                                monitor.samplingFor(
+                                                  profile.serial,
+                                                ),
+                                                profile: profile,
+                                                remove: wifi,
+                                              ),
+                                      ),
+                                    ),
+                                ],
                               ],
                             ),
                           ExpansionTile(
@@ -384,6 +610,25 @@ class _SettingsPageState extends State<SettingsPage> {
                     leading: const Icon(Icons.play_arrow),
                     trailing: const Icon(Icons.chevron_right),
                     title: const AppText('Demo ansehen'),
+                  ),
+                  if (defaultTargetPlatform == TargetPlatform.android)
+                    ListTile(
+                      onTap: _openPrivacyPolicy,
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      trailing: const Icon(Icons.open_in_new),
+                      title: const AppText('Datenschutzerklärung'),
+                    ),
+                  ListTile(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SelectionArea(
+                          child: LicensePage(applicationName: 'Solaranlage'),
+                        ),
+                      ),
+                    ),
+                    leading: const Icon(Icons.article_outlined),
+                    trailing: const Icon(Icons.chevron_right),
+                    title: const AppText('Open-Source-Lizenzen'),
                   ),
                 ]),
               ],

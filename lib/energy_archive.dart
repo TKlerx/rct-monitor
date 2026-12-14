@@ -68,13 +68,20 @@ class EnergyArchive {
     'CREATE INDEX samples_by_observed_time ON samples (serial, observed_ms)',
   );
 
-  static Map<String, Object?> _row(EnergySample sample) {
+  static Map<String, Object?> _row(
+    EnergySample sample, {
+    bool background = false,
+  }) {
     final timestamp = sample.time.millisecondsSinceEpoch;
+    final reading = sample.energy.toJson();
+    if (background) {
+      reading['details'] = {...sample.energy.details, 'backgroundSample': 1};
+    }
     return {
       'serial': sample.energy.serial,
       'bucket_ms': timestamp - timestamp % resolution.inMilliseconds,
       'observed_ms': timestamp,
-      'reading': jsonEncode(sample.energy.toJson()),
+      'reading': jsonEncode(reading),
     };
   }
 
@@ -88,9 +95,9 @@ class EnergyArchive {
     ),
   );
 
-  Future<void> record(EnergySample sample) async {
+  Future<void> record(EnergySample sample, {bool background = false}) async {
     final db = await _database;
-    final row = _row(sample);
+    final row = _row(sample, background: background);
     await db.transaction((transaction) async {
       final updated = await transaction.update(
         _table,
