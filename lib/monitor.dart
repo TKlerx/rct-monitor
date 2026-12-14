@@ -278,10 +278,7 @@ class Monitor extends ChangeNotifier {
     if (entries is! List) return null;
     final points = <HomeWifi>{
       for (final entry in entries)
-        if (entry is Map)
-          if (parseHomeWifi(entry['name'], entry['accessPoint'])
-              case final point?)
-            point,
+        if (entry is Map) ?parseHomeWifi(entry['name'], entry['accessPoint']),
     };
     return points.isEmpty
         ? null
