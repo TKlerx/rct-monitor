@@ -175,6 +175,42 @@ void main() {
     },
   );
 
+  test('revocation during the final Wi-Fi check prevents a read', () async {
+    const device = (address: '192.168.10.8', serial: 'TEST-1');
+    const current = (name: 'Mesh', accessPoint: '02:11:22:33:44:55');
+    const other = (name: 'Mesh', accessPoint: '02:11:22:33:44:56');
+    SharedPreferences.setMockInitialValues({
+      'inverter': [device.address, device.serial],
+    });
+    final setup = Monitor((_) async => sample(0).energy);
+    addTearDown(setup.dispose);
+    await setup.restoreSetup();
+    expect(
+      await setup.setHomeWifi(device, {current, other}, enabled: true),
+      isTrue,
+    );
+
+    var reads = 0;
+    final worker = Monitor((_) async {
+      reads++;
+      return sample(0).energy;
+    }, archive: archive);
+    addTearDown(worker.dispose);
+    await worker.restoreSetup();
+
+    var checks = 0;
+    await worker.refreshInBackground(() async {
+      if (++checks == 2) {
+        // The phone stays connected while the user removes this access point.
+        expect(await setup.setHomeWifi(device, {other}, enabled: true), isTrue);
+      }
+      return current;
+    });
+    expect(setup.homeWifi, {other});
+    expect(reads, 0);
+    expect(await archive.count(), 0);
+  });
+
   test(
     'mesh approval survives restart and revocation reaches a running worker',
     () async {
