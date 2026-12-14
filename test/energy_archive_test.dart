@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,6 +48,46 @@ void main() {
     );
     expect(samples.single.energy.solarWatts, 0);
     expect((await archive.latest('TEST-1'))!.energy.solarWatts, isNull);
+  });
+
+  test('background sampling skips an inverter during discovery', () async {
+    const device = (address: '192.168.10.8', serial: 'TEST-1');
+    const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    SharedPreferences.setMockInitialValues({
+      'inverter': [device.address, device.serial],
+    });
+    final probing = Completer<void>();
+    final release = Completer<void>();
+    final foreground = Monitor(
+      (_) async => sample(0).energy,
+      discover: (_) async* {
+        probing.complete();
+        await release.future;
+        yield device;
+      },
+    );
+    addTearDown(foreground.dispose);
+    await foreground.restoreSetup();
+    expect(await foreground.setHomeWifi(device, {home}, enabled: true), isTrue);
+    final reads = <String>[];
+    final worker = Monitor((address) async {
+      reads.add(address);
+      return sample(0).energy;
+    }, archive: archive);
+    addTearDown(worker.dispose);
+    await worker.restoreSetup();
+
+    foreground.search();
+    await probing.future;
+    try {
+      await worker.refreshInBackground(() async => home);
+      expect(reads, isEmpty, reason: 'Discovery still has a probe in flight');
+    } finally {
+      release.complete();
+      await foreground.cancelSearch();
+    }
+    await worker.refreshInBackground(() async => home);
+    expect(reads, [device.address]);
   });
 
   test(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -74,6 +75,55 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('Wi-Fi confirmation survives a refresh on permission return', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({
+      'inverter': ['192.168.10.8', energy.serial],
+    });
+    final permission = Completer<bool>();
+    final reading = Completer<EnergyReading>();
+    final monitor = Monitor((_) => reading.future);
+    final settings = AppSettings();
+    addTearDown(monitor.dispose);
+    addTearDown(settings.dispose);
+    await monitor.restoreSetup();
+    const wifi = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SettingsPage(
+          settings: settings,
+          monitor: monitor,
+          archive: _SettingsArchive(),
+          requestWifiAccess: () => permission.future,
+          readWifi: () async => wifi,
+        ),
+      ),
+    );
+    await tester.tap(
+      find.widgetWithText(SwitchListTile, 'Im Hintergrund messen'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Bestätigen'));
+    await tester.pumpAndSettle();
+
+    // MonitorPage refreshes on resume while Android returns the permission.
+    final resumed = monitor.refresh();
+    permission.complete(true);
+    await tester.pump();
+    expect(monitor.busy, isTrue);
+    reading.complete(energy);
+    await tester.pumpAndSettle();
+    expect(await resumed, isTrue);
+    expect(find.text('Heim-WLAN bestätigen'), findsOneWidget);
+    expect(find.text(wifi.name), findsOneWidget);
+    expect(monitor.homeWifi, isEmpty);
+  });
+
   testWidgets('background sampling stays off until the Wi-Fi is confirmed', (
     tester,
   ) async {
