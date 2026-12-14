@@ -16,7 +16,7 @@ import 'huawei_client.dart';
 import 'home_wifi.dart';
 
 typedef InverterReader = Future<EnergyReading> Function(String address);
-typedef _WifiSampling = ({HomeWifi wifi, bool enabled});
+typedef _WifiSampling = ({Set<HomeWifi> points, bool enabled});
 
 class Monitor extends ChangeNotifier {
   Monitor(
@@ -63,9 +63,11 @@ class Monitor extends ChangeNotifier {
   String? get address => _device?.address;
   String? get serial => _device?.serial;
   List<InverterCandidate> get profiles => List.unmodifiable(_profiles.values);
-  HomeWifi? homeWifiFor(String? serial) => _homeNetworks[serial]?.wifi;
-  HomeWifi? get homeWifi => homeWifiFor(serial);
-  bool get backgroundSampling => _homeNetworks[serial]?.enabled ?? false;
+  Set<HomeWifi> homeWifiFor(String? serial) =>
+      _homeNetworks[serial]?.points ?? const {};
+  Set<HomeWifi> get homeWifi => homeWifiFor(serial);
+  bool samplingFor(String? serial) => _homeNetworks[serial]?.enabled ?? false;
+  bool get backgroundSampling => samplingFor(serial);
   bool get hasBackgroundSampling =>
       _homeNetworks.values.any((entry) => entry.enabled);
 
@@ -200,8 +202,10 @@ class Monitor extends ChangeNotifier {
               if ((homeNetworks ?? _homeNetworks)[profile.serial]
                   case final entry?)
                 'homeWifi': {
-                  'name': entry.wifi.name,
-                  'accessPoint': entry.wifi.accessPoint,
+                  'points': [
+                    for (final wifi in entry.points)
+                      {'name': wifi.name, 'accessPoint': wifi.accessPoint},
+                  ],
                   'enabled': entry.enabled,
                 },
             },
@@ -228,21 +232,26 @@ class Monitor extends ChangeNotifier {
 
   Future<bool> setHomeWifi(
     InverterCandidate device,
-    HomeWifi? wifi, {
-    bool enabled = true,
+    Set<HomeWifi> points, {
+    required bool enabled,
   }) async {
     if (busy ||
         searching ||
         _disposed ||
         _profiles[device.serial] != device ||
-        (enabled && wifi != null && _device != device)) {
+        (_device != device &&
+            (!homeWifiFor(device.serial).containsAll(points) ||
+                (enabled && !samplingFor(device.serial))))) {
       return false;
     }
     final networks = {..._homeNetworks};
-    if (wifi == null) {
+    if (points.isEmpty) {
       networks.remove(device.serial);
     } else {
-      networks[device.serial] = (wifi: wifi, enabled: enabled);
+      networks[device.serial] = (
+        points: Set.unmodifiable(points),
+        enabled: enabled,
+      );
     }
     busy = true;
     _notify();
@@ -262,10 +271,24 @@ class Monitor extends ChangeNotifier {
   static _WifiSampling? _storedHomeWifi(Map profile) {
     final network = profile['homeWifi'];
     if (network is! Map) return null;
-    final wifi = parseHomeWifi(network['name'], network['accessPoint']);
-    return wifi == null
+    // Older profiles stored a single pair directly under homeWifi.
+    final entries = network.containsKey('points')
+        ? network['points']
+        : [network];
+    if (entries is! List) return null;
+    final points = <HomeWifi>{
+      for (final entry in entries)
+        if (entry is Map)
+          if (parseHomeWifi(entry['name'], entry['accessPoint'])
+              case final point?)
+            point,
+    };
+    return points.isEmpty
         ? null
-        : (wifi: wifi, enabled: network['enabled'] == true);
+        : (
+            points: Set.unmodifiable(points),
+            enabled: network['enabled'] == true,
+          );
   }
 
   Future<void> restoreProfiles(Object? data) async {
@@ -311,11 +334,7 @@ class Monitor extends ChangeNotifier {
     Future<HomeWifi?> Function() currentWifi,
   ) async {
     final device = _device;
-    final confirmedWifi = homeWifi;
-    if (device == null ||
-        confirmedWifi == null ||
-        !backgroundSampling ||
-        archive == null) {
+    if (device == null || !backgroundSampling || archive == null) {
       return;
     }
     final latest = reading;
@@ -327,6 +346,8 @@ class Monitor extends ChangeNotifier {
       device.address,
       config: connection,
       beforeBackgroundRead: () async {
+        final wifi = await currentWifi();
+        if (wifi == null || !homeWifi.contains(wifi)) return false;
         final settings = await SharedPreferences.getInstance();
         await settings.reload();
         final stored = settings.getString(_profilesPreference);
@@ -345,11 +366,16 @@ class Monitor extends ChangeNotifier {
                     connection.toJson(),
                     InverterConnection.fromJson(item).toJson(),
                   ) &&
-                  _storedHomeWifi(item) == (wifi: confirmedWifi, enabled: true),
+                  _allowsWifi(item, wifi),
             ) &&
-            await currentWifi() == confirmedWifi;
+            await currentWifi() == wifi;
       },
     );
+  }
+
+  static bool _allowsWifi(Map profile, HomeWifi wifi) {
+    final stored = _storedHomeWifi(profile);
+    return stored != null && stored.enabled && stored.points.contains(wifi);
   }
 
   void search({bool recover = false}) {

@@ -82,6 +82,7 @@ class _SettingsPageState extends State<SettingsPage> {
     Monitor monitor,
     bool enabled, {
     InverterCandidate? profile,
+    HomeWifi? remove,
   }) async {
     final address = profile?.address ?? monitor.address;
     final serial = profile?.serial ?? monitor.serial;
@@ -89,17 +90,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final device = (address: address, serial: serial);
     setState(() => _confirmingWifi = true);
     try {
-      HomeWifi? wifi = profile == null ? monitor.homeWifi : null;
-      if (profile != null &&
-          !await _confirm(
-            'Heim-WLAN entfernen?',
-            const AppText(
-              'Damit enden die Hintergrundmessungen für diesen Wechselrichter.',
-            ),
-          )) {
-        return;
-      }
-      if (enabled) {
+      final points = {...monitor.homeWifiFor(serial)};
+      if (remove != null) {
+        if (!await _confirm(
+          'Zugangspunkt entfernen?',
+          Text('${remove.name}\n${remove.accessPoint}'),
+        )) {
+          return;
+        }
+        points.remove(remove);
+      } else if (enabled) {
         if (!await _confirm(
           'Hintergrundmessung einrichten',
           const AppText(
@@ -124,7 +124,11 @@ class _SettingsPageState extends State<SettingsPage> {
           }
           return;
         }
-        wifi = await widget.readWifi();
+        final wifi = await widget.readWifi();
+        if (monitor.backgroundSampling && points.contains(wifi)) {
+          _showWifiMessage('Dieser Zugangspunkt ist bereits bestätigt.');
+          return;
+        }
         if (wifi == null ||
             !await monitor.refresh() ||
             await widget.readWifi() != wifi) {
@@ -140,6 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(wifi.name),
+              Text(wifi.accessPoint),
               const SizedBox(height: 8),
               const AppText(
                 'Diesen Zugangspunkt für Hintergrundmessungen dieses Wechselrichters verwenden?',
@@ -155,15 +160,16 @@ class _SettingsPageState extends State<SettingsPage> {
           );
           return;
         }
+        points.add(wifi);
         // Schedule first. A worker cannot poll until the confirmed profile is saved.
         await scheduleBackgroundSampling(true);
       }
       if (!mounted) return;
-      if (!await monitor.setHomeWifi(device, wifi, enabled: enabled)) {
+      if (!await monitor.setHomeWifi(device, points, enabled: enabled)) {
         _showWifiMessage('Die Einstellung konnte nicht gespeichert werden.');
         return;
       }
-      if (!enabled && !monitor.hasBackgroundSampling) {
+      if (!monitor.hasBackgroundSampling) {
         await scheduleBackgroundSampling(false);
       }
     } on Exception {
@@ -301,13 +307,19 @@ class _SettingsPageState extends State<SettingsPage> {
                         children: [
                           if (defaultTargetPlatform == TargetPlatform.android &&
                               monitor.serial != null &&
-                              widget.archive != null)
+                              widget.archive != null) ...[
                             SwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               title: const AppText('Im Hintergrund messen'),
                               subtitle: Text(
-                                monitor.homeWifi?.name ??
-                                    context.tr('Nur am bestätigten Heim-WLAN'),
+                                monitor.homeWifi.isNotEmpty
+                                    ? monitor.homeWifi
+                                          .map((wifi) => wifi.name)
+                                          .toSet()
+                                          .join(', ')
+                                    : context.tr(
+                                        'Nur am bestätigten Heim-WLAN',
+                                      ),
                               ),
                               value: monitor.backgroundSampling,
                               onChanged:
@@ -320,6 +332,21 @@ class _SettingsPageState extends State<SettingsPage> {
                                       enabled,
                                     ),
                             ),
+                            if (monitor.backgroundSampling)
+                              TextButton.icon(
+                                icon: const Icon(Icons.add),
+                                label: const AppText(
+                                  'Aktuellen Zugangspunkt hinzufügen',
+                                ),
+                                onPressed:
+                                    _confirmingWifi ||
+                                        monitor.searching ||
+                                        monitor.busy
+                                    ? null
+                                    : () =>
+                                          _setBackgroundSampling(monitor, true),
+                              ),
+                          ],
                           if (monitor.profiles.isNotEmpty)
                             ExpansionTile(
                               tilePadding: EdgeInsets.zero,
@@ -327,7 +354,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 'Gespeicherte Wechselrichter',
                               ),
                               children: [
-                                for (final profile in monitor.profiles)
+                                for (final profile in monitor.profiles) ...[
                                   ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(profile.serial),
@@ -338,11 +365,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                         Text(
                                           '${monitor.connectionFor(profile.serial).label} · ${profile.address}',
                                         ),
-                                        if (monitor.homeWifiFor(profile.serial)
-                                            case final wifi?)
-                                          Text(
-                                            '${context.tr('Heim-WLAN')}: ${wifi.name}',
-                                          ),
                                         if (_connectingProfile ==
                                             profile.serial)
                                           const AppText(
@@ -354,26 +376,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ],
                                     ),
                                     selected: profile.serial == monitor.serial,
-                                    trailing:
-                                        monitor.homeWifiFor(profile.serial) !=
-                                            null
-                                        ? IconButton(
-                                            tooltip: context.tr(
-                                              'Heim-WLAN entfernen',
-                                            ),
-                                            icon: const Icon(Icons.wifi_off),
-                                            onPressed:
-                                                _confirmingWifi ||
-                                                    monitor.busy ||
-                                                    monitor.searching
-                                                ? null
-                                                : () => _setBackgroundSampling(
-                                                    monitor,
-                                                    false,
-                                                    profile: profile,
-                                                  ),
-                                          )
-                                        : profile.serial == monitor.serial
+                                    trailing: profile.serial == monitor.serial
                                         ? const Icon(Icons.check)
                                         : const Icon(Icons.chevron_right),
                                     onTap:
@@ -384,6 +387,34 @@ class _SettingsPageState extends State<SettingsPage> {
                                         : () =>
                                               _selectProfile(monitor, profile),
                                   ),
+                                  for (final wifi in monitor.homeWifiFor(
+                                    profile.serial,
+                                  ))
+                                    ListTile(
+                                      leading: const Icon(Icons.wifi),
+                                      title: Text(wifi.name),
+                                      subtitle: Text(wifi.accessPoint),
+                                      trailing: IconButton(
+                                        tooltip: context.tr(
+                                          'Zugangspunkt entfernen',
+                                        ),
+                                        icon: const Icon(Icons.wifi_off),
+                                        onPressed:
+                                            _confirmingWifi ||
+                                                monitor.busy ||
+                                                monitor.searching
+                                            ? null
+                                            : () => _setBackgroundSampling(
+                                                monitor,
+                                                monitor.samplingFor(
+                                                  profile.serial,
+                                                ),
+                                                profile: profile,
+                                                remove: wifi,
+                                              ),
+                                      ),
+                                    ),
+                                ],
                               ],
                             ),
                           ExpansionTile(

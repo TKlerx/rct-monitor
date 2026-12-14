@@ -87,6 +87,8 @@ void main() {
     addTearDown(settings.dispose);
     await monitor.restoreSetup();
     const wifi = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    const mesh = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:56');
+    var current = wifi;
     var wifiAccessGranted = false;
     var permissionRequests = 0;
     await tester.pumpWidget(
@@ -102,7 +104,7 @@ void main() {
             permissionRequests++;
             return wifiAccessGranted;
           },
-          readWifi: () async => wifi,
+          readWifi: () async => current,
         ),
       ),
     );
@@ -130,32 +132,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(permissionRequests, 1);
     expect(find.text('Android-Einstellungen'), findsOneWidget);
-    expect(monitor.homeWifi, isNull);
+    expect(monitor.homeWifi, isEmpty);
     wifiAccessGranted = true;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(find.text(wifi.name), findsOneWidget);
-    expect(monitor.homeWifi, isNull);
+    expect(monitor.homeWifi, isEmpty);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-    expect(monitor.homeWifi, wifi);
+    expect(monitor.homeWifi, {wifi});
+    current = mesh;
+    final add = find.text('Aktuellen Zugangspunkt hinzufügen');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text(mesh.accessPoint), findsOneWidget);
+    expect(monitor.homeWifi, {wifi});
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(monitor.homeWifi, {wifi, mesh});
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    expect(monitor.homeWifi, wifi);
+    expect(monitor.homeWifi, {wifi, mesh});
     await tester.tap(find.text('Gespeicherte Wechselrichter'));
     await tester.pumpAndSettle();
     expect(find.text('RCT Power · 192.168.10.8'), findsOneWidget);
-    expect(find.text('Heim-WLAN: ${wifi.name}'), findsOneWidget);
-    await tester.tap(find.byTooltip('Heim-WLAN entfernen'));
+    expect(find.text(wifi.accessPoint), findsOneWidget);
+    expect(find.text(mesh.accessPoint), findsOneWidget);
+    final remove = find.byTooltip('Zugangspunkt entfernen');
+    await tester.ensureVisible(remove.first);
+    await tester.tap(remove.first);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(monitor.homeWifi, {mesh});
+    expect(monitor.backgroundSampling, isFalse);
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    expect(monitor.homeWifi, isNull);
+    expect(monitor.homeWifi, isEmpty);
   });
 
   setUpAll(() async {
