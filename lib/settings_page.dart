@@ -203,6 +203,14 @@ class _SettingsPageState extends State<SettingsPage> {
                                 title: const AppText('IP-Adresse'),
                                 subtitle: Text(monitor.address ?? '—'),
                               ),
+                              if (monitor.connection.endpointMac
+                                  case final mac?)
+                                ListTile(
+                                  title: const AppText(
+                                    'MAC-Adresse des Endpunkts',
+                                  ),
+                                  subtitle: Text(mac),
+                                ),
                               ListTile(
                                 title: const AppText('Seriennummer'),
                                 subtitle: Text(monitor.serial ?? '—'),

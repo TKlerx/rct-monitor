@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'energy_reading.dart';
 import 'energy_archive.dart';
+import 'endpoint_neighbors.dart';
 import 'inverter_discovery.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
@@ -19,6 +20,7 @@ class Monitor extends ChangeNotifier {
     InverterDiscovery? discover,
     EnergyInverterDiscovery? discoverEnergy,
     this._huaweiRead = readHuaweiEnergyFlow,
+    this.readNeighbors,
     this.archive,
   }) : _discover = discover ?? discoverInverters,
        _discoverEnergy =
@@ -32,13 +34,16 @@ class Monitor extends ChangeNotifier {
   final InverterReader _read;
   final InverterDiscovery _discover;
   final EnergyInverterDiscovery? _discoverEnergy;
+  final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
   InverterCandidate? _device;
   final Map<String, InverterCandidate> _profiles = {};
   StreamSubscription<DiscoveredInverter>? _search;
   final _discovered = <InverterCandidate, DiscoveredInverter>{};
+  final _macChecks = <InverterCandidate>{};
   Completer<void>? _connectionFinished;
   bool _cancelled = false;
+  bool _checkingEndpoint = false;
   bool searching = false;
   String? searchMessage;
   List<InverterCandidate> candidates = [];
@@ -56,7 +61,9 @@ class Monitor extends ChangeNotifier {
   InverterConnection connectionFor(String? serial) =>
       _connections[serial] ?? const InverterConnection();
   InverterConnection get connection => connectionFor(serial);
-  bool get canSearch => !connection.isHuawei;
+  bool get canRecover =>
+      !connection.isHuawei ||
+      (readNeighbors != null && connection.endpointMac != null);
   bool get live => _readInSession && error == null;
   String discoveredModel(InverterCandidate device) =>
       _discovered[device]?.model ?? 'RCT Power';
@@ -220,12 +227,84 @@ class Monitor extends ChangeNotifier {
 
   Future<void> refresh() async {
     final device = _device;
-    if (device != null) await _update(device.address, config: connection);
+    if (device == null || busy || searching || _checkingEndpoint || _disposed) {
+      return;
+    }
+    if (!await _update(device.address, config: connection) &&
+        _device == device) {
+      await _recoverUsingMac(device);
+    }
   }
 
   void search({bool recover = false}) {
-    if (busy || searching || _disposed) return;
-    if (recover && !canSearch) return;
+    if (busy || searching || _checkingEndpoint || _disposed) return;
+    if (recover) {
+      final device = _device;
+      if (!canRecover || device == null) return;
+      if (readNeighbors != null && connection.endpointMac != null) {
+        unawaited(_findSavedInverter(device));
+        return;
+      }
+    }
+    _scan(recover: recover);
+  }
+
+  Future<void> _findSavedInverter(InverterCandidate device) async {
+    if (await _recoverUsingMac(device) ||
+        _disposed ||
+        _device != device ||
+        busy ||
+        searching) {
+      return;
+    }
+    if (connection.isHuawei) {
+      searchMessage = 'Kein passender Wechselrichter gefunden.';
+      _notify();
+    } else {
+      _scan(recover: true);
+    }
+  }
+
+  Future<bool> _recoverUsingMac(InverterCandidate device) async {
+    final config = connectionFor(device.serial);
+    final mac = config.endpointMac;
+    if (readNeighbors == null ||
+        mac == null ||
+        _checkingEndpoint ||
+        _disposed) {
+      return false;
+    }
+    _checkingEndpoint = true;
+    try {
+      final neighbors = await readNeighbors!();
+      if (_disposed || _device != device || busy || searching) return false;
+      final candidate = neighbors
+          .where(
+            (entry) =>
+                entry.mac == mac &&
+                entry.address != device.address &&
+                isLocalAddress(entry.address),
+          )
+          .singleOrNull;
+      if (candidate == null ||
+          endpointMacAt(neighbors, candidate.address) != mac) {
+        return false;
+      }
+      return await _update(
+        candidate.address,
+        save: true,
+        expectedSerial: device.serial,
+        config: config,
+        recoveredMac: mac,
+      );
+    } on Exception {
+      return false;
+    } finally {
+      _checkingEndpoint = false;
+    }
+  }
+
+  void _scan({required bool recover}) {
     final serial = recover ? _device?.serial : null;
     searching = true;
     _cancelled = false;
@@ -303,6 +382,7 @@ class Monitor extends ChangeNotifier {
     bool save = false,
     String? expectedSerial,
     InverterConnection config = const InverterConnection(),
+    String? recoveredMac,
   }) async {
     if (busy ||
         searching ||
@@ -333,21 +413,26 @@ class Monitor extends ChangeNotifier {
             'Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.';
         return false;
       }
-      if (save) {
-        final device = (address: address, serial: result.serial);
-        if (!await _saveProfiles(
-          device,
-          {..._profiles, device.serial: device},
-          {..._connections, device.serial: config},
-        )) {
+      final device = (address: address, serial: result.serial);
+      final mac = recoveredMac ?? await _readEndpointMac(device, save: save);
+      if (_disposed) return false;
+      if (save || mac != null) {
+        final previousMac = _profiles[device.serial] == device
+            ? connectionFor(device.serial).endpointMac
+            : null;
+        final savedConfig = config.withEndpointMac(mac ?? previousMac);
+        final saved = await _saveReadingProfile(device, savedConfig);
+        if (!saved && save) {
           error = 'Die Einrichtung konnte nicht gespeichert werden.';
           return false;
         }
+        if (_disposed) return false;
       }
       final sample = (energy: result, time: DateTime.now());
       reading = sample;
       _readInSession = true;
       error = null;
+      searchMessage = null;
       try {
         await archive?.record(sample);
         archiveError = null;
@@ -381,6 +466,38 @@ class Monitor extends ChangeNotifier {
       _notify();
     }
     return false;
+  }
+
+  Future<String?> _readEndpointMac(
+    InverterCandidate device, {
+    required bool save,
+  }) async {
+    final neighbors = readNeighbors;
+    if (neighbors == null) return null;
+    final firstRead = _macChecks.add(device);
+    if (!save && (connection.endpointMac != null || !firstRead)) {
+      return null;
+    }
+    try {
+      return endpointMacAt(await neighbors(), device.address);
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<bool> _saveReadingProfile(
+    InverterCandidate device,
+    InverterConnection config,
+  ) async {
+    try {
+      return await _saveProfiles(
+        device,
+        {..._profiles, device.serial: device},
+        {..._connections, device.serial: config},
+      );
+    } on Exception {
+      return false;
+    }
   }
 
   void _notify() {

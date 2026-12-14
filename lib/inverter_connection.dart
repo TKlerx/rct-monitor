@@ -1,3 +1,5 @@
+import 'endpoint_neighbors.dart';
+
 enum InverterManufacturer { rct, huawei }
 
 enum HuaweiConnectionMode { automatic, direct, emma }
@@ -9,18 +11,21 @@ class InverterConnection {
     this.port = 8899,
     this.unitId = 1,
     this.huaweiMode = HuaweiConnectionMode.automatic,
+    this.endpointMac,
   });
 
   const InverterConnection.huawei({
     this.port = 502,
     this.unitId = 1,
     this.huaweiMode = HuaweiConnectionMode.automatic,
+    this.endpointMac,
   }) : manufacturer = InverterManufacturer.huawei;
 
   final InverterManufacturer manufacturer;
   final int port;
   final int unitId;
   final HuaweiConnectionMode huaweiMode;
+  final String? endpointMac;
 
   bool get isHuawei => manufacturer == InverterManufacturer.huawei;
   bool get isValid =>
@@ -40,7 +45,16 @@ class InverterConnection {
     'port': port,
     'unitId': unitId,
     if (isHuawei) 'huaweiMode': huaweiMode.name,
+    'endpointMac': ?endpointMac,
   };
+
+  InverterConnection withEndpointMac(String? mac) => InverterConnection(
+    manufacturer: manufacturer,
+    port: port,
+    unitId: unitId,
+    huaweiMode: huaweiMode,
+    endpointMac: mac,
+  );
 
   factory InverterConnection.fromJson(Map data) {
     final name = data['manufacturer'] ?? 'rct';
@@ -65,6 +79,7 @@ class InverterConnection {
       port: port,
       unitId: unit,
       huaweiMode: mode,
+      endpointMac: normalizeEndpointMac(data['endpointMac']),
     );
     if (!result.isValid) {
       throw const FormatException('Invalid inverter connection');

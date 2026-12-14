@@ -68,6 +68,7 @@ class AppText extends StatelessWidget {
 }
 
 const _english = {
+  'MAC-Adresse des Endpunkts': 'Endpoint MAC address',
   'Energiefluss': 'Energy flow',
   'Bis zum nächsten Abruf': 'Until next refresh',
   'Prüfe, ob du mit deinem WLAN zu Hause verbunden bist.':

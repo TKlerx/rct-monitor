@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +15,7 @@ import 'wallbox_monitor.dart';
 import 'wallbox_page.dart';
 import 'demo_page.dart';
 import 'energy_archive.dart';
+import 'endpoint_neighbors.dart';
 import 'energy_flow_diagram.dart';
 import 'energy_series.dart';
 import 'history_button.dart';
@@ -27,7 +29,15 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = AppSettings();
   unawaited(settings.restore());
-  runApp(RctMonitorApp(archive: EnergyArchive.shared, settings: settings));
+  runApp(
+    RctMonitorApp(
+      archive: EnergyArchive.shared,
+      settings: settings,
+      readNeighbors: Platform.isWindows || Platform.isLinux
+          ? readEndpointNeighbors
+          : null,
+    ),
+  );
 }
 
 class RctMonitorApp extends StatelessWidget {
@@ -38,6 +48,7 @@ class RctMonitorApp extends StatelessWidget {
     this.discoverEnergy,
     this.huaweiRead = readHuaweiEnergyFlow,
     this.wallboxRead = readHuaweiWallbox,
+    this.readNeighbors,
     this.archive,
     this.settings,
   });
@@ -47,6 +58,7 @@ class RctMonitorApp extends StatelessWidget {
   final EnergyInverterDiscovery? discoverEnergy;
   final HuaweiReader huaweiRead;
   final WallboxReader wallboxRead;
+  final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
   final AppSettings? settings;
 
@@ -78,6 +90,7 @@ class RctMonitorApp extends StatelessWidget {
       discoverEnergy: discoverEnergy,
       huaweiRead: huaweiRead,
       wallboxRead: wallboxRead,
+      readNeighbors: readNeighbors,
       archive: archive,
       settings: settings,
     ),
@@ -127,6 +140,7 @@ class _MonitorPage extends StatefulWidget {
     required this.discoverEnergy,
     required this.huaweiRead,
     required this.wallboxRead,
+    this.readNeighbors,
     this.archive,
     this.settings,
   });
@@ -136,6 +150,7 @@ class _MonitorPage extends StatefulWidget {
   final EnergyInverterDiscovery? discoverEnergy;
   final HuaweiReader huaweiRead;
   final WallboxReader wallboxRead;
+  final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
   final AppSettings? settings;
 
@@ -159,6 +174,7 @@ class _MonitorPageState extends State<_MonitorPage> {
     discover: widget.discover,
     discoverEnergy: widget.discoverEnergy,
     huaweiRead: widget.huaweiRead,
+    readNeighbors: widget.readNeighbors,
     archive: widget.archive,
   );
   late final _dashboard = Listenable.merge([_monitor, _wallbox]);
@@ -727,7 +743,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                                   : 'Verbindung erneut versuchen',
                             ),
                           ),
-                          if (error != null && _monitor.canSearch)
+                          if (error != null && _monitor.canRecover)
                             OutlinedButton(
                               onPressed: busy
                                   ? null

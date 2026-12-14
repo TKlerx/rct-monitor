@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rct_monitor/endpoint_neighbors.dart';
 import 'package:rct_monitor/energy_reading.dart';
 import 'package:rct_monitor/inverter_connection.dart';
 import 'package:rct_monitor/monitor.dart';
@@ -137,6 +138,113 @@ void main() {
       expect(target.connectionFor('HW-TEST').port, 6607);
       expect(target.connectionFor('HW-TEST').unitId, 4);
       expect(target.connectionFor('HW-TEST').isHuawei, isTrue);
+    },
+  );
+
+  test(
+    'MAC recovery saves a gateway address only after verifying its serial',
+    () async {
+      const oldAddress = '192.168.10.3';
+      const newAddress = '192.168.10.4';
+      const mac = '02:11:22:33:44:55';
+      const serial = 'EMMA-TEST';
+      var readableAddress = oldAddress;
+      var reportedSerial = serial;
+      final neighbors = <EndpointNeighbor>{(address: oldAddress, mac: mac)};
+      final calls = <String>[];
+
+      Monitor createMonitor() => Monitor(
+        (_) async => throw StateError('Unexpected RCT read'),
+        readNeighbors: () async => neighbors,
+        huaweiRead:
+            (
+              address, {
+              port = 502,
+              unitId = 1,
+              mode = HuaweiConnectionMode.automatic,
+            }) async {
+              calls.add(address);
+              expect(port, 6607);
+              expect(unitId, 0);
+              expect(mode, HuaweiConnectionMode.emma);
+              if (address != readableAddress) {
+                throw const SocketException('Synthetic outage');
+              }
+              return EnergyReading(serial: reportedSerial, inverterAcWatts: 10);
+            },
+      );
+
+      final setup = createMonitor();
+      addTearDown(setup.dispose);
+      await setup.restoreSetup();
+      expect(
+        await setup.connect(
+          oldAddress,
+          connection: const InverterConnection.huawei(
+            port: 6607,
+            unitId: 0,
+            huaweiMode: HuaweiConnectionMode.emma,
+          ),
+        ),
+        isTrue,
+      );
+      expect(setup.connection.endpointMac, mac);
+
+      final monitor = createMonitor();
+      addTearDown(monitor.dispose);
+      await monitor.restoreSetup();
+      expect(monitor.connection.endpointMac, mac);
+      expect(monitor.canRecover, isTrue);
+      readableAddress = newAddress;
+      neighbors.addAll([
+        (address: newAddress, mac: mac),
+        (address: '192.168.10.5', mac: mac),
+      ]);
+      calls.clear();
+      await monitor.refresh();
+      expect(calls, [oldAddress]);
+
+      neighbors.remove((address: '192.168.10.5', mac: mac));
+      calls.clear();
+      reportedSerial = 'WRONG-GATEWAY';
+      await monitor.refresh();
+      expect(calls, [oldAddress, newAddress]);
+      expect(monitor.address, oldAddress);
+      expect(monitor.reading, isNull);
+
+      reportedSerial = serial;
+      await monitor.refresh();
+      expect(monitor.address, newAddress);
+      expect(monitor.reading?.energy.serial, serial);
+      final restarted = createMonitor();
+      addTearDown(restarted.dispose);
+      await restarted.restoreSetup();
+      expect(restarted.address, newAddress);
+      expect(restarted.connection.endpointMac, mac);
+      expect(restarted.connection.huaweiMode, HuaweiConnectionMode.emma);
+    },
+  );
+
+  test(
+    'a legacy profile learns its endpoint MAC after a successful read',
+    () async {
+      const address = '192.168.10.2';
+      const mac = '02:11:22:33:44:55';
+      SharedPreferences.setMockInitialValues({
+        'inverter': [address, 'RCT-TEST'],
+      });
+      final monitor = Monitor(
+        (_) async =>
+            const EnergyReading(serial: 'RCT-TEST', inverterAcWatts: 0),
+        readNeighbors: () async => {(address: address, mac: mac)},
+      );
+      addTearDown(monitor.dispose);
+      await monitor.restore();
+      expect(monitor.connection.endpointMac, mac);
+      expect(
+        monitor.exportProfile(monitor.profiles.single)['endpointMac'],
+        mac,
+      );
     },
   );
 
