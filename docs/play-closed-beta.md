@@ -50,6 +50,8 @@ Google evaluates whether the declared feature justifies background location for 
 
 Use a physical Android test phone and a dedicated test access point with an inverter or LAN simulator reachable from it. Use a fresh install or reset location access for the app. Avoid private Wi-Fi names, serial numbers and readings. Aim for 30 seconds. Keep the system permission screens and the app disclosure legible.
 
+For a synthetic test without enabling Modbus on a real inverter, run `dart run tool/emma_test_server.dart 192.168.1.50` on the test computer. Replace the example with the computer's own private IP on the test LAN. Leave the simulator running. On the phone, choose **Huawei SUN2000 → Via Huawei EMMA** and enter that IP and the port printed by the tool. Keep the simulator on the local network.
+
 | Time | Show |
 | --- | --- |
 | 0–5 s | A successful live reading, followed by **Settings → Devices and connections → Record in the background**. |
