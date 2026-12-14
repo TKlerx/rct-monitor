@@ -89,8 +89,9 @@ class _SettingsPageState extends State<SettingsPage> {
           const AppText(
             'Android benötigt den Standortzugriff „Immer zulassen“, um das bestätigte WLAN auch bei geschlossener App zu erkennen. Die App speichert keine Standortkoordinaten.',
           ),
-        ))
+        )) {
           return;
+        }
         if (!await widget.requestWifiAccess()) {
           _showWifiMessage(
             'Android hat den erforderlichen Standortzugriff nicht gewährt.',
@@ -119,8 +120,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ],
           ),
-        ))
+        )) {
           return;
+        }
         if (await widget.readWifi() != wifi) {
           _showWifiMessage(
             'WLAN oder Wechselrichter konnten nicht bestätigt werden.',

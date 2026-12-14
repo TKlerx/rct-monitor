@@ -500,8 +500,9 @@ class Monitor extends ChangeNotifier {
         if (readingLock == null || _disposed) return false;
       }
       if (beforeBackgroundRead != null &&
-          (!await beforeBackgroundRead() || _disposed))
+          (!await beforeBackgroundRead() || _disposed)) {
         return false;
+      }
       final result = config.isHuawei
           ? await _huaweiRead(
               address,
