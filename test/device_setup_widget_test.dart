@@ -7,9 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rct_monitor/app_settings.dart';
 import 'package:rct_monitor/dashboard_widgets.dart';
+import 'package:rct_monitor/energy_archive.dart';
 import 'package:rct_monitor/energy_reading.dart';
 import 'package:rct_monitor/main.dart';
 import 'package:rct_monitor/inverter_connection.dart';
+import 'package:rct_monitor/monitor.dart';
+import 'package:rct_monitor/settings_page.dart';
 import 'package:rct_monitor/wallbox_client.dart';
 import 'package:rct_monitor/wallbox_monitor.dart';
 import 'package:rct_monitor/wallbox_page.dart';
@@ -45,6 +48,14 @@ const wallbox = WallboxReading(
   amps: [16, 16, 16],
 );
 
+class _SettingsArchive extends EnergyArchive {
+  @override
+  Future<int> count() async => 0;
+
+  @override
+  Future<int> sizeBytes() async => 0;
+}
+
 Future<void> preview(WidgetTester tester, String name) async {
   if (!const bool.fromEnvironment('UPDATE_PREVIEWS')) return;
   final boundary = tester.renderObject<RenderRepaintBoundary>(
@@ -63,6 +74,52 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('background sampling stays off until the Wi-Fi is confirmed', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({
+      'inverter': ['192.168.10.8', energy.serial],
+    });
+    final monitor = Monitor((_) async => energy);
+    final settings = AppSettings();
+    addTearDown(monitor.dispose);
+    addTearDown(settings.dispose);
+    await monitor.restoreSetup();
+    const wifi = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SettingsPage(
+          settings: settings,
+          monitor: monitor,
+          archive: _SettingsArchive(),
+          requestWifiAccess: () async => true,
+          readWifi: () async => wifi,
+        ),
+      ),
+    );
+    final toggle = find.widgetWithText(SwitchListTile, 'Im Hintergrund messen');
+    final confirm = find.widgetWithText(TextButton, 'Bestätigen');
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text(wifi.name), findsOneWidget);
+    expect(monitor.homeWifi, isNull);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(monitor.homeWifi, wifi);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(monitor.homeWifi, isNull);
+  });
+
   setUpAll(() async {
     const root = String.fromEnvironment('PREVIEW_FLUTTER_ROOT');
     if (!const bool.fromEnvironment('UPDATE_PREVIEWS') || root.isEmpty) return;

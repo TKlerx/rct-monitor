@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ui_text.dart';
 
 import 'app_settings.dart';
+import 'background_sampling.dart';
 import 'dashboard_widgets.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
@@ -207,6 +208,9 @@ class _MonitorPageState extends State<_MonitorPage> {
   Future<void> _restore() async {
     await Future.wait([_monitor.restoreSetup(), _wallbox.restore()]);
     if (!mounted) return;
+    if (_monitor.hasHomeWifi) {
+      unawaited(scheduleBackgroundSampling(true).onError<Exception>((_, _) {}));
+    }
     setState(() => _restoring = false);
     await _refresh();
   }

@@ -49,6 +49,78 @@ void main() {
     expect((await archive.latest('TEST-1'))!.energy.solarWatts, isNull);
   });
 
+  test(
+    'background reads require the opted-in access point and inverter',
+    () async {
+      const serial = 'TEST-1';
+      const device = (address: '192.168.10.8', serial: serial);
+      const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+      SharedPreferences.setMockInitialValues({
+        'inverter': [device.address, serial],
+      });
+      final setup = Monitor((_) async => sample(0).energy);
+      addTearDown(setup.dispose);
+      await setup.restoreSetup();
+      var reads = 0;
+      var reportedSerial = 'WRONG-DEVICE';
+      final worker = Monitor(
+        (_) async {
+          reads++;
+          return sample(0, serial: reportedSerial).energy;
+        },
+        archive: archive,
+        readNeighbors: () async {
+          fail("Background reads must not look up endpoint MAC addresses");
+        },
+      );
+      addTearDown(worker.dispose);
+
+      await worker.restoreSetup();
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 0);
+
+      expect(await setup.setHomeWifi(device, home), isTrue);
+      expect(setup.exportProfile(device), isNot(contains('homeWifi')));
+      await worker.restoreSetup();
+      expect(worker.homeWifi, home);
+      await worker.refreshInBackground(() async => null);
+      await worker.refreshInBackground(
+        () async => (name: home.name, accessPoint: '02:11:22:33:44:56'),
+      );
+      await worker.refreshInBackground(
+        () async => (name: 'Different Wi-Fi', accessPoint: home.accessPoint),
+      );
+      expect(reads, 0);
+
+      expect(await setup.setHomeWifi(device, null), isTrue);
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 0);
+      expect(await setup.setHomeWifi(device, home), isTrue);
+
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 1);
+      expect(await archive.count(), 0);
+      reportedSerial = serial;
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 2);
+      expect(
+        (await archive.latest(serial))?.energy.details['backgroundSample'],
+        1,
+      );
+
+      expect(await setup.setHomeWifi(device, null), isTrue);
+      final nextWorker = Monitor((_) async {
+        reads++;
+        return sample(0).energy;
+      }, archive: archive);
+      addTearDown(nextWorker.dispose);
+      await nextWorker.restoreSetup();
+      await nextWorker.refreshInBackground(() async => home);
+      expect(nextWorker.homeWifi, isNull);
+      expect(reads, 2);
+    },
+  );
+
   test('upgrades a version 1 database and retains existing samples', () async {
     final directory = await Directory.systemTemp.createTemp(
       'rct-archive-test-',

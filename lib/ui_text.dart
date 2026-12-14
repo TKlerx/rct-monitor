@@ -69,6 +69,22 @@ class AppText extends StatelessWidget {
 
 const _english = {
   'MAC-Adresse des Endpunkts': 'Endpoint MAC address',
+  'Im Hintergrund messen': 'Record in the background',
+  'Nur am bestätigten Heim-WLAN': 'Only on the confirmed home Wi-Fi',
+  'Hintergrundmessung einrichten': 'Set up background sampling',
+  'Android benötigt den Standortzugriff „Immer zulassen“, um das bestätigte WLAN auch bei geschlossener App zu erkennen. Die App speichert keine Standortkoordinaten.':
+      'Android requires “Allow all the time” location access to recognize the confirmed Wi-Fi when the app is closed. The app does not store location coordinates.',
+  'Android hat den erforderlichen Standortzugriff nicht gewährt.':
+      'Android did not grant the required location access.',
+  'WLAN oder Wechselrichter konnten nicht bestätigt werden.':
+      'Could not verify the Wi-Fi or the inverter.',
+  'Heim-WLAN bestätigen': 'Confirm home Wi-Fi',
+  'Diesen Zugangspunkt für Hintergrundmessungen dieses Wechselrichters verwenden?':
+      'Use this access point for this inverter’s background samples?',
+  'Die Einstellung konnte nicht gespeichert werden.':
+      'Could not save this setting.',
+  'Die Hintergrundmessung konnte nicht eingerichtet werden.':
+      'Could not update background sampling.',
   'Energiefluss': 'Energy flow',
   'Bis zum nächsten Abruf': 'Until next refresh',
   'Prüfe, ob du mit deinem WLAN zu Hause verbunden bist.':

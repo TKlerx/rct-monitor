@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +13,7 @@ import 'endpoint_neighbors.dart';
 import 'inverter_discovery.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
+import 'home_wifi.dart';
 
 typedef InverterReader = Future<EnergyReading> Function(String address);
 
@@ -29,8 +32,10 @@ class Monitor extends ChangeNotifier {
 
   static const _preference = 'inverter';
   static const _profilesPreference = 'inverterProfilesV2';
+  static const _readingLockName = 'rct_monitor.energy_read';
   final HuaweiReader _huaweiRead;
   final Map<String, InverterConnection> _connections = {};
+  final Map<String, HomeWifi> _homeNetworks = {};
   final InverterReader _read;
   final InverterDiscovery _discover;
   final EnergyInverterDiscovery? _discoverEnergy;
@@ -57,6 +62,8 @@ class Monitor extends ChangeNotifier {
   String? get address => _device?.address;
   String? get serial => _device?.serial;
   List<InverterCandidate> get profiles => List.unmodifiable(_profiles.values);
+  HomeWifi? get homeWifi => _homeNetworks[serial];
+  bool get hasHomeWifi => _homeNetworks.isNotEmpty;
 
   InverterConnection connectionFor(String? serial) =>
       _connections[serial] ?? const InverterConnection();
@@ -93,6 +100,7 @@ class Monitor extends ChangeNotifier {
         }
         final restored = <String, InverterCandidate>{};
         final connections = <String, InverterConnection>{};
+        final homeNetworks = <String, HomeWifi>{};
         for (final item in data['profiles'] as List) {
           if (item is! Map) {
             throw const FormatException('Invalid saved profile');
@@ -103,6 +111,9 @@ class Monitor extends ChangeNotifier {
           }
           restored[candidate.serial] = candidate;
           connections[candidate.serial] = InverterConnection.fromJson(item);
+          if (_storedHomeWifi(item) case final wifi?) {
+            homeNetworks[candidate.serial] = wifi;
+          }
         }
         if (data['active'] != null && !restored.containsKey(data['active'])) {
           throw const FormatException('Missing active profile');
@@ -113,6 +124,9 @@ class Monitor extends ChangeNotifier {
         _connections
           ..clear()
           ..addAll(connections);
+        _homeNetworks
+          ..clear()
+          ..addAll(homeNetworks);
         _device = _profiles[data['active']];
       }
       final saved = stored == null ? settings.getStringList(_preference) : null;
@@ -163,8 +177,9 @@ class Monitor extends ChangeNotifier {
   Future<bool> _saveProfiles(
     InverterCandidate? active,
     Map<String, InverterCandidate> profiles,
-    Map<String, InverterConnection> connections,
-  ) async {
+    Map<String, InverterConnection> connections, {
+    Map<String, HomeWifi>? homeNetworks,
+  }) async {
     final settings = await SharedPreferences.getInstance();
     if (_disposed) return false;
     if (!await settings.setString(
@@ -178,6 +193,12 @@ class Monitor extends ChangeNotifier {
               'serial': profile.serial,
               ...(connections[profile.serial] ?? const InverterConnection())
                   .toJson(),
+              if ((homeNetworks ?? _homeNetworks)[profile.serial]
+                  case final wifi?)
+                'homeWifi': {
+                  'name': wifi.name,
+                  'accessPoint': wifi.accessPoint,
+                },
             },
         ],
       }),
@@ -192,7 +213,42 @@ class Monitor extends ChangeNotifier {
     _profiles
       ..clear()
       ..addAll(profiles);
+    if (homeNetworks != null) {
+      _homeNetworks
+        ..clear()
+        ..addAll(homeNetworks);
+    }
     return true;
+  }
+
+  Future<bool> setHomeWifi(InverterCandidate device, HomeWifi? wifi) async {
+    if (busy || searching || _disposed || _device != device) return false;
+    final networks = {..._homeNetworks};
+    if (wifi == null) {
+      networks.remove(device.serial);
+    } else {
+      networks[device.serial] = wifi;
+    }
+    busy = true;
+    _notify();
+    try {
+      return await _saveProfiles(
+        device,
+        {..._profiles},
+        {..._connections},
+        homeNetworks: networks,
+      );
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  static HomeWifi? _storedHomeWifi(Map profile) {
+    final network = profile['homeWifi'];
+    return network is Map
+        ? parseHomeWifi(network['name'], network['accessPoint'])
+        : null;
   }
 
   Future<void> restoreProfiles(Object? data) async {
@@ -225,15 +281,53 @@ class Monitor extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  Future<bool> refresh() async {
     final device = _device;
     if (device == null || busy || searching || _checkingEndpoint || _disposed) {
+      return false;
+    }
+    if (await _update(device.address, config: connection)) return true;
+    return _device == device && await _recoverUsingMac(device);
+  }
+
+  Future<void> refreshInBackground(
+    Future<HomeWifi?> Function() currentWifi,
+  ) async {
+    final device = _device;
+    final confirmedWifi = homeWifi;
+    if (device == null || confirmedWifi == null || archive == null) return;
+    final latest = reading;
+    if (latest != null &&
+        DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
       return;
     }
-    if (!await _update(device.address, config: connection) &&
-        _device == device) {
-      await _recoverUsingMac(device);
-    }
+    await _update(
+      device.address,
+      config: connection,
+      beforeBackgroundRead: () async {
+        final settings = await SharedPreferences.getInstance();
+        await settings.reload();
+        final stored = settings.getString(_profilesPreference);
+        if (stored == null) return false;
+        final data = jsonDecode(stored);
+        // A foreground change can revoke consent while this worker is starting.
+        return data is Map &&
+            data['active'] == device.serial &&
+            data['profiles'] is List &&
+            (data['profiles'] as List).any(
+              (item) =>
+                  item is Map &&
+                  item['serial'] == device.serial &&
+                  item['address'] == device.address &&
+                  mapEquals(
+                    connection.toJson(),
+                    InverterConnection.fromJson(item).toJson(),
+                  ) &&
+                  _storedHomeWifi(item) == confirmedWifi,
+            ) &&
+            await currentWifi() == confirmedWifi;
+      },
+    );
   }
 
   void search({bool recover = false}) {
@@ -383,6 +477,7 @@ class Monitor extends ChangeNotifier {
     String? expectedSerial,
     InverterConnection config = const InverterConnection(),
     String? recoveredMac,
+    Future<bool> Function()? beforeBackgroundRead,
   }) async {
     if (busy ||
         searching ||
@@ -396,7 +491,17 @@ class Monitor extends ChangeNotifier {
     busy = true;
     _notify();
 
+    ReceivePort? readingLock;
     try {
+      if (Platform.isAndroid) {
+        readingLock = await _acquireReadingLock(
+          wait: beforeBackgroundRead == null,
+        );
+        if (readingLock == null || _disposed) return false;
+      }
+      if (beforeBackgroundRead != null &&
+          (!await beforeBackgroundRead() || _disposed))
+        return false;
       final result = config.isHuawei
           ? await _huaweiRead(
               address,
@@ -414,14 +519,22 @@ class Monitor extends ChangeNotifier {
         return false;
       }
       final device = (address: address, serial: result.serial);
-      final mac = recoveredMac ?? await _readEndpointMac(device, save: save);
+      final mac =
+          recoveredMac ??
+          (beforeBackgroundRead == null
+              ? await _readEndpointMac(device, save: save)
+              : null);
       if (_disposed) return false;
       if (save || mac != null) {
         final previousMac = _profiles[device.serial] == device
             ? connectionFor(device.serial).endpointMac
             : null;
         final savedConfig = config.withEndpointMac(mac ?? previousMac);
-        final saved = await _saveReadingProfile(device, savedConfig);
+        final saved = await _saveReadingProfile(
+          device,
+          savedConfig,
+          save: save,
+        );
         if (!saved && save) {
           error = 'Die Einrichtung konnte nicht gespeichert werden.';
           return false;
@@ -434,7 +547,7 @@ class Monitor extends ChangeNotifier {
       error = null;
       searchMessage = null;
       try {
-        await archive?.record(sample);
+        await archive?.record(sample, background: beforeBackgroundRead != null);
         archiveError = null;
       } on Exception {
         archiveError =
@@ -460,6 +573,10 @@ class Monitor extends ChangeNotifier {
     } on Exception {
       error = 'Die Daten konnten nicht abgerufen werden.';
     } finally {
+      if (readingLock != null) {
+        IsolateNameServer.removePortNameMapping(_readingLockName);
+        readingLock.close();
+      }
       busy = false;
       _connectionFinished = null;
       finished.complete();
@@ -487,17 +604,45 @@ class Monitor extends ChangeNotifier {
 
   Future<bool> _saveReadingProfile(
     InverterCandidate device,
-    InverterConnection config,
-  ) async {
+    InverterConnection config, {
+    required bool save,
+  }) async {
+    final networks = {..._homeNetworks};
+    if (save &&
+        (_profiles[device.serial] != device ||
+            !mapEquals(
+              connectionFor(device.serial).withEndpointMac(null).toJson(),
+              config.withEndpointMac(null).toJson(),
+            ))) {
+      networks.remove(device.serial);
+    }
     try {
       return await _saveProfiles(
         device,
         {..._profiles, device.serial: device},
         {..._connections, device.serial: config},
+        homeNetworks: networks,
       );
     } on Exception {
       return false;
     }
+  }
+
+  Future<ReceivePort?> _acquireReadingLock({required bool wait}) async {
+    final port = ReceivePort();
+    final elapsed = Stopwatch()..start();
+    while (!_disposed) {
+      if (IsolateNameServer.registerPortWithName(
+        port.sendPort,
+        _readingLockName,
+      )) {
+        return port;
+      }
+      if (!wait || elapsed.elapsed >= const Duration(seconds: 30)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    port.close();
+    return null;
   }
 
   void _notify() {
