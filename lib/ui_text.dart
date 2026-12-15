@@ -310,6 +310,27 @@ const _english = {
   'Ladeleistung': 'Charging power',
   'Entladeleistung': 'Discharging power',
   'Verbindungsdiagnose': 'Connection diagnostics',
+  'Diagnoseprotokoll': 'Diagnostic log',
+  'Aufnahme läuft': 'Recording',
+  'Aufnahme aus': 'Recording off',
+  'Dauerhaft protokollieren': 'Keep recording',
+  'Protokoll nicht verfügbar': 'Log unavailable',
+  'Protokoll konnte nicht geändert werden.': 'Could not change the log.',
+  'JSON speichern': 'Save JSON',
+  'Protokoll löschen': 'Clear log',
+  'Protokoll löschen?': 'Clear log?',
+  'Die Messwerte im Archiv bleiben erhalten.':
+      'Archived readings will be kept.',
+  'Diagnoseprotokoll gespeichert.': 'Diagnostic log saved.',
+  'Protokoll konnte nicht gespeichert werden.': 'Could not save the log.',
+  'Bei vollem Protokoll wird der älteste Eintrag ersetzt. Nur vertraulich teilen.':
+      'When the log fills up, the oldest entry is replaced. Share privately.',
+  'Maximale Einträge': 'Maximum entries',
+  'Größe der JSON-Einträge': 'Stored JSON size',
+  'Ältester Eintrag': 'Oldest entry',
+  'Protokoll verkleinern?': 'Reduce log size?',
+  'Ältere Einträge über dem neuen Limit werden sofort gelöscht. Das Messwertarchiv bleibt erhalten.':
+      'Older entries beyond the new limit will be deleted immediately. Archived readings will be kept.',
   'Gespeicherte Wechselrichter': 'Saved inverters',
   'Messungen wiederhergestellt. Geräteprofile konnten nicht gespeichert werden.':
       'Readings restored. Could not save device profiles.',

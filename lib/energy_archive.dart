@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
+import 'diagnostic_log.dart';
 import 'energy_reading.dart';
 
 class EnergyArchive {
@@ -14,6 +15,7 @@ class EnergyArchive {
     : _open = open ?? _openDefault;
 
   static final shared = EnergyArchive();
+  late final diagnostics = DiagnosticLog(() => _database);
   static const resolution = Duration(minutes: 5);
   static const _table = 'samples';
 
@@ -45,7 +47,7 @@ class EnergyArchive {
       (factory ?? databaseFactory).openDatabase(
         location,
         options: OpenDatabaseOptions(
-          version: 2,
+          version: 4,
           onCreate: (db, version) async {
             await db.execute('''
               CREATE TABLE samples (
@@ -57,9 +59,13 @@ class EnergyArchive {
               )
             ''');
             await _indexObservedTime(db);
+            await DiagnosticLog.create(db);
+            await DiagnosticLog.addRetention(db);
           },
           onUpgrade: (db, oldVersion, newVersion) async {
             if (oldVersion < 2) await _indexObservedTime(db);
+            if (oldVersion < 3) await DiagnosticLog.create(db);
+            if (oldVersion < 4) await DiagnosticLog.addRetention(db);
           },
         ),
       );

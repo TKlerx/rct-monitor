@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rct_monitor/app_settings.dart';
 import 'package:rct_monitor/dashboard_widgets.dart';
+import 'package:rct_monitor/diagnostic_log.dart';
 import 'package:rct_monitor/energy_archive.dart';
 import 'package:rct_monitor/energy_reading.dart';
 import 'package:rct_monitor/main.dart';
@@ -50,11 +51,34 @@ const wallbox = WallboxReading(
 );
 
 class _SettingsArchive extends EnergyArchive {
+  final _log = _SettingsLog();
+
+  @override
+  DiagnosticLog get diagnostics => _log;
+
   @override
   Future<int> count() async => 0;
 
   @override
   Future<int> sizeBytes() async => 0;
+}
+
+class _SettingsLog extends DiagnosticLog {
+  _SettingsLog() : super(() => throw UnimplementedError()) {
+    recording = true;
+    count = 1;
+    sizeBytes = 512;
+    oldest = DateTime(2026, 1, 2, 12, 30);
+  }
+
+  @override
+  Future<void> setEnabled(bool value) async => recording = value;
+
+  @override
+  Future<void> setLimit(int value) async => limit = value;
+
+  @override
+  Future<void> clear() async => count = 0;
 }
 
 Future<void> preview(WidgetTester tester, String name) async {
@@ -75,6 +99,70 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('diagnostic rotation permits export and clearing while enabled', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    final archive = _SettingsArchive();
+    final monitor = Monitor((_) async => energy);
+    final settings = AppSettings();
+    addTearDown(monitor.dispose);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SettingsPage(
+          settings: settings,
+          monitor: monitor,
+          archive: archive,
+        ),
+      ),
+    );
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await monitor.restoreSetup();
+    await tester.pumpAndSettle();
+    await tap('Diagnoseprotokoll');
+    expect(find.text('512 B'), findsOneWidget);
+    expect(find.text('Ältester Eintrag'), findsOneWidget);
+    expect(find.textContaining('12:30'), findsOneWidget);
+    await tap('3.000');
+    await tap('50.000');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Abbrechen');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Bestätigen');
+    expect(archive.diagnostics.limit, 1000);
+    await tap('Dauerhaft protokollieren');
+    expect(archive.diagnostics.recording, isFalse);
+    await tap('Dauerhaft protokollieren');
+    expect(archive.diagnostics.recording, isTrue);
+    expect(await monitor.connect('192.168.10.8'), isTrue);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'JSON speichern'))
+          .enabled,
+      isTrue,
+    );
+    await tap('Protokoll löschen');
+    await tap('Bestätigen');
+    expect(archive.diagnostics.count, 0);
+    expect(archive.diagnostics.recording, isTrue);
+  });
+
   testWidgets('Wi-Fi confirmation survives a refresh on permission return', (
     tester,
   ) async {

@@ -7,6 +7,7 @@ import 'dart:ui' show IsolateNameServer;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostic_log.dart';
 import 'energy_reading.dart';
 import 'energy_archive.dart';
 import 'endpoint_neighbors.dart';
@@ -93,6 +94,7 @@ class Monitor extends ChangeNotifier {
   }
 
   Future<void> restoreSetup() async {
+    await archive?.diagnostics.restore();
     try {
       final settings = await SharedPreferences.getInstance();
       if (_disposed) return;
@@ -565,6 +567,7 @@ class Monitor extends ChangeNotifier {
     _notify();
 
     ReceivePort? readingLock;
+    FinishDiagnostic? logRead;
     try {
       readingLock = _tryReadingLock();
       if (readingLock == null && beforeBackgroundRead == null) {
@@ -575,6 +578,10 @@ class Monitor extends ChangeNotifier {
           (!await beforeBackgroundRead() || _disposed)) {
         return false;
       }
+      logRead = archive?.diagnostics.begin(
+        config,
+        background: beforeBackgroundRead != null,
+      );
       final result = config.isHuawei
           ? await _huaweiRead(
               address,
@@ -586,11 +593,15 @@ class Monitor extends ChangeNotifier {
       if (_disposed) return false;
       final requiredSerial = save ? expectedSerial : _device?.serial;
       if (requiredSerial != null && result.serial != requiredSerial) {
+        await logRead?.call(null, 'deviceMismatch');
         error =
             'Hier antwortet ein anderer Wechselrichter. '
             'Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.';
         return false;
       }
+      await logRead?.call(result, null);
+      if (_disposed) return false;
+      logRead = null;
       final device = (address: address, serial: result.serial);
       final mac =
           recoveredMac ??
@@ -628,6 +639,7 @@ class Monitor extends ChangeNotifier {
       }
       return true;
     } on SocketException catch (exception) {
+      await logRead?.call(null, 'connection');
       // Android uses the Linux error number for a refused TCP connection.
       error = config.isHuawei && exception.osError?.errorCode == 111
           ? 'Der Modbus-TCP-Port lehnt die Verbindung ab. '
@@ -636,14 +648,17 @@ class Monitor extends ChangeNotifier {
           : 'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN '
                 'und die Adresse des Wechselrichters.';
     } on TimeoutException {
+      await logRead?.call(null, 'timeout');
       error =
           'Der Wechselrichter antwortet nicht. Prüfen Sie, ob er '
           'erreichbar ist, und versuchen Sie es erneut.';
     } on FormatException {
+      await logRead?.call(null, 'invalidResponse');
       error =
           'Die Anlage sendet keine lesbaren Messwerte. '
           'Bitte prüfen Sie Hersteller, Geräteadresse und Verbindungseinstellungen.';
     } on Exception {
+      await logRead?.call(null, 'readFailed');
       error = 'Die Daten konnten nicht abgerufen werden.';
     } finally {
       if (readingLock != null) _releaseReadingLock(readingLock);

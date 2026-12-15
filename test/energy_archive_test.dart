@@ -323,7 +323,7 @@ void main() {
     );
     addTearDown(upgraded.close);
     final migrated = EnergyArchive(open: () async => upgraded);
-    expect(await upgraded.getVersion(), 2);
+    expect(await upgraded.getVersion(), 4);
     final samples = await migrated.between('TEST-1', from: saved.time);
     expect(samples.single.energy.solarWatts, 0);
     expect(await migrated.sizeBytes(), greaterThan(0));

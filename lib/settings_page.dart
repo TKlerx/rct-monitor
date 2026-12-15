@@ -11,6 +11,7 @@ import 'app_settings.dart';
 import 'archive_documents.dart';
 import 'background_sampling.dart';
 import 'demo_page.dart';
+import 'diagnostic_log.dart';
 import 'energy_archive.dart';
 import 'home_button.dart';
 import 'home_wifi.dart';
@@ -126,13 +127,13 @@ class _SettingsPageState extends State<SettingsPage> {
         }
         final wifi = await widget.readWifi();
         if (monitor.backgroundSampling && points.contains(wifi)) {
-          _showWifiMessage('Dieser Zugangspunkt ist bereits bestätigt.');
+          _showMessage('Dieser Zugangspunkt ist bereits bestätigt.');
           return;
         }
         if (wifi == null ||
             !await monitor.refreshForWifi(device) ||
             await widget.readWifi() != wifi) {
-          _showWifiMessage(
+          _showMessage(
             'WLAN oder Wechselrichter konnten nicht bestätigt werden.',
           );
           return;
@@ -155,7 +156,7 @@ class _SettingsPageState extends State<SettingsPage> {
           return;
         }
         if (await widget.readWifi() != wifi) {
-          _showWifiMessage(
+          _showMessage(
             'WLAN oder Wechselrichter konnten nicht bestätigt werden.',
           );
           return;
@@ -166,16 +167,14 @@ class _SettingsPageState extends State<SettingsPage> {
       }
       if (!mounted) return;
       if (!await monitor.setHomeWifi(device, points, enabled: enabled)) {
-        _showWifiMessage('Die Einstellung konnte nicht gespeichert werden.');
+        _showMessage('Die Einstellung konnte nicht gespeichert werden.');
         return;
       }
       if (!monitor.hasBackgroundSampling) {
         await scheduleBackgroundSampling(false);
       }
     } on Exception {
-      _showWifiMessage(
-        'Die Hintergrundmessung konnte nicht eingerichtet werden.',
-      );
+      _showMessage('Die Hintergrundmessung konnte nicht eingerichtet werden.');
     } finally {
       if (mounted) setState(() => _confirmingWifi = false);
     }
@@ -214,13 +213,147 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _showWifiMessage(String message) {
+  void _showMessage(String message) {
     if (mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: AppText(message)));
     }
   }
+
+  Future<void> _changeLog(Future<void> Function() change) async {
+    setState(() => _busy = true);
+    try {
+      await change();
+    } on Exception {
+      if (mounted) _showMessage('Protokoll konnte nicht geändert werden.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportLog(DiagnosticLog log) async {
+    setState(() => _busy = true);
+    try {
+      if (await saveArchiveDocument(
+            'solar-local-diagnostics.json',
+            'application/json',
+            await log.exportJson(),
+          ) &&
+          mounted) {
+        _showMessage('Diagnoseprotokoll gespeichert.');
+      }
+    } on Exception {
+      if (mounted) _showMessage('Protokoll konnte nicht gespeichert werden.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _selectLogLimit(DiagnosticLog log, int? value) async {
+    if (value == null || value == log.limit) return;
+    if (value < log.limit &&
+        !await _confirm(
+          'Protokoll verkleinern?',
+          const AppText(
+            'Ältere Einträge über dem neuen Limit werden sofort gelöscht. Das Messwertarchiv bleibt erhalten.',
+          ),
+        )) {
+      return;
+    }
+    if (mounted) await _changeLog(() => log.setLimit(value));
+  }
+
+  String _logSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${context.number(bytes / 1024, decimals: 1)} KiB';
+    }
+    return '${context.number(bytes / (1024 * 1024), decimals: 2)} MiB';
+  }
+
+  Widget _logControls(DiagnosticLog log) => ExpansionTile(
+    key: const ValueKey('diagnosticLog'),
+    tilePadding: EdgeInsets.zero,
+    title: const AppText('Diagnoseprotokoll'),
+    subtitle: log.unavailable
+        ? const AppText('Protokoll nicht verfügbar')
+        : Text(
+            '${context.tr(log.recording ? 'Aufnahme läuft' : 'Aufnahme aus')} · ${context.number(log.count)} / ${context.number(log.limit)}',
+          ),
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const AppText('Dauerhaft protokollieren'),
+        subtitle: const AppText(
+          'Bei vollem Protokoll wird der älteste Eintrag ersetzt. Nur vertraulich teilen.',
+        ),
+        value: log.recording,
+        onChanged: _busy
+            ? null
+            : (value) => _changeLog(() => log.setEnabled(value)),
+      ),
+      InputDecorator(
+        decoration: InputDecoration(labelText: context.tr('Maximale Einträge')),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: true,
+            isDense: true,
+            value: log.limit,
+            items: [
+              for (final limit in DiagnosticLog.presets)
+                DropdownMenuItem(
+                  value: limit,
+                  child: Text(context.number(limit)),
+                ),
+            ],
+            onChanged: _busy || log.unavailable
+                ? null
+                : (value) => _selectLogLimit(log, value),
+          ),
+        ),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const AppText('Größe der JSON-Einträge'),
+        subtitle: Text(log.unavailable ? '—' : _logSize(log.sizeBytes)),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const AppText('Ältester Eintrag'),
+        subtitle: Text(
+          log.oldest == null || log.unavailable
+              ? '—'
+              : context.readingTime(log.oldest!.toLocal()),
+        ),
+      ),
+      Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          TextButton(
+            onPressed: _busy || log.count == 0 ? null : () => _exportLog(log),
+            child: const AppText('JSON speichern'),
+          ),
+          TextButton(
+            onPressed: _busy || log.count == 0
+                ? null
+                : () async {
+                    if (await _confirm(
+                          'Protokoll löschen?',
+                          const AppText(
+                            'Die Messwerte im Archiv bleiben erhalten.',
+                          ),
+                        ) &&
+                        mounted) {
+                      await _changeLog(log.clear);
+                    }
+                  },
+            child: const AppText('Protokoll löschen'),
+          ),
+        ],
+      ),
+    ],
+  );
 
   Future<void> _backup({required bool restore}) async {
     final archive = widget.archive;
@@ -349,6 +482,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ],
                           if (monitor.profiles.isNotEmpty)
                             ExpansionTile(
+                              key: const ValueKey('savedInverters'),
                               tilePadding: EdgeInsets.zero,
                               title: const AppText(
                                 'Gespeicherte Wechselrichter',
@@ -418,6 +552,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               ],
                             ),
                           ExpansionTile(
+                            key: const ValueKey('connectionDiagnostics'),
                             tilePadding: EdgeInsets.zero,
                             title: const AppText('Verbindungsdiagnose'),
                             children: [
@@ -477,6 +612,8 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                             ],
                           ),
+                          if (widget.archive case final archive?)
+                            _logControls(archive.diagnostics),
                         ],
                       ),
                     ),
