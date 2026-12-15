@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -6,6 +8,7 @@ plugins {
 
 // Opt-in side-by-side installation when an existing APK uses another key.
 val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "true"
+val uploadProperties = rootProject.file("key.properties")
 
 android {
     namespace = "de.klerx.solarlocal"
@@ -34,11 +37,28 @@ android {
         versionName = flutter.versionName + if (previewInstall) "-preview" else ""
     }
 
+    val uploadSigning = if (!previewInstall && uploadProperties.isFile) {
+        val properties = Properties().apply {
+            uploadProperties.inputStream().use { load(it) }
+        }
+        fun uploadProperty(name: String): String =
+            requireNotNull(properties.getProperty(name)?.takeIf { it.isNotBlank() }) {
+                "Missing $name in android/key.properties"
+            }
+
+        signingConfigs.create("playUpload") {
+            storeFile = rootProject.file(uploadProperty("storeFile"))
+            storePassword = uploadProperty("storePassword")
+            keyAlias = uploadProperty("keyAlias")
+            keyPassword = uploadProperty("keyPassword")
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = uploadSigning ?: signingConfigs.getByName("debug")
         }
     }
 }

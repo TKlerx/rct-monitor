@@ -80,6 +80,16 @@ ORG_GRADLE_PROJECT_rctPreviewInstall=true flutter build apk --release --target-p
 
 Die Vorschau verwendet die App-ID `de.klerx.solarlocal.preview` und besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Der reguläre Build **Solaranlage** verwendet `de.klerx.solarlocal`.
 
+## Google Play Beta
+
+Für einen Einladungs-Betatest in der Play Console **Geschlossener Test** wählen. Für einen ersten Test mit einer kleinen Gruppe steht **Interner Test** zur Verfügung. Beide verwenden das reguläre Android-Paket der App. [Play Console · Test-Tracks](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+Entwicklung und Tests auf dem eigenen Gerät laufen über `dev`. Markiere für den geschlossenen Test den Quellstand, aus dem das Bundle entsteht, mit einem Git-Tag. Übernimm nach erfolgreichem Test diesen Stand per PR nach `main` und verwende in Play Console für die Produktion das bereits getestete Bundle. Hat `dev` inzwischen weitere Änderungen, erstelle den Release-Branch vom markierten Stand. [Play Console · Release vorbereiten](https://support.google.com/googleplay/android-developer/answer/9859348)
+
+Lege für das App Bundle nach der [Flutter-Anleitung](https://docs.flutter.dev/deployment/android#sign-the-app) einen Upload-Schlüssel und lokal die ignorierte Datei `android/key.properties` an. Sie enthält `storeFile`, `storePassword`, `keyAlias` und `keyPassword`. Ein relativer `storeFile`-Pfad bezieht sich auf `android/`. Verwahre den Upload-Schlüssel und die Zugangsdaten außerhalb des Repositorys.
+
+Mit `flutter build appbundle --release` entsteht `build/app/outputs/bundle/release/app-release.aab`. Prüfe vor dem Upload, dass das Bundle mit dem Upload-Schlüssel signiert ist. Ohne `android/key.properties` verwendet der Build den Debug-Schlüssel für lokale Tests. Die separat installierbare Vorschau verwendet ebenfalls den Debug-Schlüssel.
+
 ## Android-Integrationstest
 
 Starte in Android Studio einen separaten Emulator ohne installierten RCT Monitor. Ermittle seine Geräte-ID mit `adb devices`. Führe mit Python 3, Flutter, `adb` und `uvx` im Suchpfad das Testskript aus:
