@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -48,6 +49,242 @@ void main() {
     expect(samples.single.energy.solarWatts, 0);
     expect((await archive.latest('TEST-1'))!.energy.solarWatts, isNull);
   });
+
+  test('background sampling skips an inverter during discovery', () async {
+    const device = (address: '192.168.10.8', serial: 'TEST-1');
+    const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+    SharedPreferences.setMockInitialValues({
+      'inverter': [device.address, device.serial],
+    });
+    final probing = Completer<void>();
+    final release = Completer<void>();
+    final foreground = Monitor(
+      (_) async => sample(0).energy,
+      discover: (_) async* {
+        probing.complete();
+        await release.future;
+        yield device;
+      },
+    );
+    addTearDown(foreground.dispose);
+    await foreground.restoreSetup();
+    expect(await foreground.setHomeWifi(device, {home}, enabled: true), isTrue);
+    final reads = <String>[];
+    final worker = Monitor((address) async {
+      reads.add(address);
+      return sample(0).energy;
+    }, archive: archive);
+    addTearDown(worker.dispose);
+    await worker.restoreSetup();
+
+    foreground.search();
+    await probing.future;
+    try {
+      await worker.refreshInBackground(() async => home);
+      expect(reads, isEmpty, reason: 'Discovery still has a probe in flight');
+    } finally {
+      release.complete();
+      await foreground.cancelSearch();
+    }
+    await worker.refreshInBackground(() async => home);
+    expect(reads, [device.address]);
+  });
+
+  test(
+    'background reads require the opted-in access point and inverter',
+    () async {
+      const serial = 'TEST-1';
+      const device = (address: '192.168.10.8', serial: serial);
+      const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+      SharedPreferences.setMockInitialValues({
+        'inverter': [device.address, serial],
+      });
+      final setup = Monitor(
+        (address) async => sample(
+          0,
+          serial: address == device.address ? serial : 'OTHER',
+        ).energy,
+      );
+      addTearDown(setup.dispose);
+      await setup.restoreSetup();
+      var reads = 0;
+      var reportedSerial = 'WRONG-DEVICE';
+      final worker = Monitor(
+        (_) async {
+          reads++;
+          return sample(0, serial: reportedSerial).energy;
+        },
+        archive: archive,
+        readNeighbors: () async {
+          fail("Background reads must not look up endpoint MAC addresses");
+        },
+      );
+      addTearDown(worker.dispose);
+
+      await worker.restoreSetup();
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 0);
+
+      expect(await setup.setHomeWifi(device, {home}, enabled: true), isTrue);
+      expect(setup.exportProfile(device), isNot(contains('homeWifi')));
+      await worker.restoreSetup();
+      expect(worker.homeWifi, {home});
+      await worker.refreshInBackground(() async => null);
+      await worker.refreshInBackground(
+        () async => (name: home.name, accessPoint: '02:11:22:33:44:56'),
+      );
+      await worker.refreshInBackground(
+        () async => (name: 'Different Wi-Fi', accessPoint: home.accessPoint),
+      );
+      expect(reads, 0);
+
+      expect(await setup.setHomeWifi(device, {home}, enabled: false), isTrue);
+      expect(setup.homeWifi, {home});
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 0);
+      expect(await setup.setHomeWifi(device, {home}, enabled: true), isTrue);
+
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 1);
+      expect(await archive.count(), 0);
+      reportedSerial = serial;
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 2);
+      expect(
+        (await archive.latest(serial))?.energy.details['backgroundSample'],
+        1,
+      );
+
+      expect(
+        await setup.connect('192.168.10.9', expectedSerial: 'OTHER'),
+        isTrue,
+      );
+      expect(setup.homeWifiFor(serial), {home});
+      expect(await setup.setHomeWifi(device, {}, enabled: false), isTrue);
+      expect(setup.homeWifiFor(serial), isEmpty);
+      expect(setup.serial, 'OTHER');
+      final nextWorker = Monitor((_) async {
+        reads++;
+        return sample(0).energy;
+      }, archive: archive);
+      addTearDown(nextWorker.dispose);
+      await nextWorker.restoreSetup();
+      await nextWorker.refreshInBackground(() async => home);
+      expect(nextWorker.homeWifi, isEmpty);
+      expect(reads, 2);
+    },
+  );
+
+  test('revocation during the final Wi-Fi check prevents a read', () async {
+    const device = (address: '192.168.10.8', serial: 'TEST-1');
+    const current = (name: 'Mesh', accessPoint: '02:11:22:33:44:55');
+    const other = (name: 'Mesh', accessPoint: '02:11:22:33:44:56');
+    SharedPreferences.setMockInitialValues({
+      'inverter': [device.address, device.serial],
+    });
+    final setup = Monitor((_) async => sample(0).energy);
+    addTearDown(setup.dispose);
+    await setup.restoreSetup();
+    expect(
+      await setup.setHomeWifi(device, {current, other}, enabled: true),
+      isTrue,
+    );
+
+    var reads = 0;
+    final worker = Monitor((_) async {
+      reads++;
+      return sample(0).energy;
+    }, archive: archive);
+    addTearDown(worker.dispose);
+    await worker.restoreSetup();
+
+    var checks = 0;
+    await worker.refreshInBackground(() async {
+      if (++checks == 2) {
+        // The phone stays connected while the user removes this access point.
+        expect(await setup.setHomeWifi(device, {other}, enabled: true), isTrue);
+      }
+      return current;
+    });
+    expect(setup.homeWifi, {other});
+    expect(reads, 0);
+    expect(await archive.count(), 0);
+  });
+
+  test(
+    'mesh approval survives restart and revocation reaches a running worker',
+    () async {
+      const device = (address: '192.168.10.8', serial: 'TEST-1');
+      const first = (name: 'Mesh', accessPoint: '02:11:22:33:44:55');
+      const second = (name: 'Mesh', accessPoint: '02:11:22:33:44:56');
+      SharedPreferences.setMockInitialValues({
+        'inverterProfilesV2': jsonEncode({
+          'active': device.serial,
+          'profiles': [
+            {
+              'address': device.address,
+              'serial': device.serial,
+              'homeWifi': {
+                'name': first.name,
+                'accessPoint': first.accessPoint,
+                'enabled': true,
+              },
+            },
+          ],
+        }),
+      });
+      final setup = Monitor((_) async => sample(0).energy);
+      addTearDown(setup.dispose);
+      await setup.restoreSetup();
+      expect(setup.homeWifi, {first});
+      expect(setup.backgroundSampling, isTrue);
+      expect(
+        await setup.setHomeWifi(device, {first, second}, enabled: true),
+        isTrue,
+      );
+      var reads = 0;
+      final worker = Monitor((_) async {
+        reads++;
+        return sample(0).energy;
+      }, archive: archive);
+      addTearDown(worker.dispose);
+      await worker.restoreSetup();
+      expect(worker.homeWifi, {first, second});
+      await worker.refreshInBackground(
+        () async => (name: 'Mesh', accessPoint: '02:11:22:33:44:57'),
+      );
+      expect(reads, 0);
+      var checks = 0;
+      await worker.refreshInBackground(
+        () async => ++checks == 1 ? first : null,
+      );
+      expect(reads, 0);
+      final firstWorker = Monitor(
+        (_) async => sample(0).energy,
+        archive: archive,
+      );
+      addTearDown(firstWorker.dispose);
+      await firstWorker.restoreSetup();
+      await firstWorker.refreshInBackground(() async => first);
+      expect(await archive.count(), 1);
+      await worker.refreshInBackground(() async {
+        expect(
+          await setup.setHomeWifi(device, {second}, enabled: true),
+          isTrue,
+        );
+        return first;
+      });
+      expect(reads, 0);
+      await worker.refreshInBackground(() async => second);
+      expect(reads, 1);
+      expect(
+        (await archive.latest(
+          device.serial,
+        ))?.energy.details['backgroundSample'],
+        1,
+      );
+    },
+  );
 
   test('upgrades a version 1 database and retains existing samples', () async {
     final directory = await Directory.systemTemp.createTemp(

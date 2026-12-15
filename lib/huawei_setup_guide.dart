@@ -7,28 +7,28 @@ const _steps = [
     icon: Icons.settings_ethernet,
     title: 'Modbus in FusionSolar aktivieren',
     detail:
-        'Öffnen Sie als Installateur die Anlage und wählen Sie am SmartAssistant (EMMA) „Konfiguration → Modbus TCP“. Aktivieren Sie die Verbindung. Tragen Sie für den Zugriff von diesem Handy dessen WLAN-IP als Client-IP ein. Die App verwendet lokales Modbus TCP ohne TLS.',
-    hint: 'FusionSolar → EMMA → Modbus TCP',
+        'Aktivieren Sie mit Installateurzugang Modbus TCP am EMMA, Smart Dongle oder Wechselrichter. Falls eine Client-IP verlangt wird, geben Sie die lokale IP des Handys oder PCs mit Solaranlage ein. Die App benötigt lokales Modbus TCP ohne TLS.',
+    hint: 'FusionSolar → Modbus TCP',
   ),
   (
     icon: Icons.router_outlined,
-    title: 'Adresse des EMMA finden',
+    title: 'Adresse des Modbus-Endpunkts finden',
     detail:
-        'Öffnen Sie die Geräteliste Ihres Routers und suchen Sie nach EMMA, SmartAssistant oder HEMS. Verwenden Sie die private IP-Adresse aus dieser Liste und verbinden Sie das Handy mit demselben Heimnetz.',
-    hint: 'EMMA-IP und Port 502',
+        'Suchen Sie im Router nach dem EMMA, Smart Dongle oder Wechselrichter, der Modbus bereitstellt. Verwenden Sie dessen private IP und den konfigurierten Port. Bei EMMA ist der Port üblicherweise 502.',
+    hint: 'Lokale IP und Modbus-Port',
   ),
   (
     icon: Icons.solar_power_outlined,
-    title: 'Geräteadresse des Wechselrichters prüfen',
+    title: 'Verbindungsart und Geräteadresse wählen',
     detail:
-        'Wählen Sie in FusionSolar den gewünschten SUN2000 unter dem EMMA aus. Lesen Sie in seiner Konfiguration die Modbus-ID ab. Bei mehreren Wechselrichtern wählen Sie für Batteriewerte den Wechselrichter mit Speicher.',
-    hint: 'SUN2000 → Konfiguration → Modbus-ID',
+        'Wählen Sie in der App „Über Huawei EMMA“ für die gesamte Anlage. Die App ermittelt die angeschlossenen Wechselrichter. Wählen Sie „Direkt am Wechselrichter“ für einen SUN2000 oder Smart Dongle und übernehmen Sie die Modbus-ID des gewünschten Wechselrichters aus FusionSolar.',
+    hint: 'Huawei SUN2000 → Verbindungsart',
   ),
   (
     icon: Icons.sensors,
     title: 'Verbindung in der App testen',
     detail:
-        'Wählen Sie in der App „Huawei SUN2000“. Geben Sie die IP des EMMA, Port 502 und die Modbus-ID des Wechselrichters ein. Tippen Sie auf „Verbinden und speichern“. Bei einem abgelehnten Port prüfen Sie die EMMA-Firmware und gegebenenfalls den kabelgebundenen Anschluss zum Router.',
+        'Tippen Sie auf „Verbinden und speichern“ und vergleichen Sie die Live-Werte mit FusionSolar. Bei einem Verbindungsfehler prüfen Sie das Heimnetz, die Modbus-Freigabe, die Client-IP und den Port.',
     hint: 'Huawei SUN2000 → Verbinden und speichern',
   ),
 ];

@@ -5,16 +5,20 @@ environment:
   sdk: ^3.12.0
   flutter: '>=3.50.2'
 dependencies:
+  connectivity_plus: ^7.0.0
   file_selector: ^1.1.0
   flutter:
     sdk: flutter
   intl: ^0.20.3
   material_ui: ^1.1.0
+  network_info_plus: ^8.1.0
   path: ^1.9.1
   path_provider: ^2.1.5
+  permission_handler: ^12.0.1
   shared_preferences: ^2.5.0
   sqflite: ^2.4.7
   sqflite_common_ffi: ^2.4.8
+  workmanager: ^0.10.10
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -23,3 +27,5 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - licenses/Linux-networking-sources.txt

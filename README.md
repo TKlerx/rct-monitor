@@ -4,6 +4,8 @@ App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawe
 
 ## Einrichten
 
+Die [Liste unterstützter Wechselrichter und die Einrichtungsanleitung](docs/supported-inverters.md) zeigen die nötigen Freigaben, Verbindungsdaten und lokalen Tests für RCT Power, Huawei SUN2000 und EMMA.
+
 1. Handy oder PC mit dem Heimnetz der Anlage verbinden.
 2. **Wechselrichter suchen** antippen und die eigene Anlage auswählen. Die Suche prüft ein privates lokales IPv4-/24-Netz auf RCT Power, Huawei EMMA und Huawei SUN2000 an gängigen Modbus-Ports mit Standard-Geräteadressen. Die App übernimmt die erkannte Verbindungsart. Die Suche lässt sich abbrechen.
 3. Für die manuelle Einrichtung **IP-Adresse eingeben** antippen. Das beendet auch eine laufende Suche. Die lokale IPv4-Adresse steht in der Geräteübersicht des Routers. **Verbinden und speichern** übernimmt die Adresse nach einem erfolgreichen Abruf.
@@ -11,6 +13,12 @@ App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawe
 Die App braucht weder Konto noch Internetzugang oder zusätzlichen Server. Bei einer neuen RCT-Geräteadresse sucht **Wechselrichter wiederfinden** nach der gespeicherten Seriennummer. Die App liest beim Öffnen und standardmäßig alle 30 Sekunden im Vordergrund. Die kleine Uhr am Energiefluss zeigt die verbleibende Zeit. Das Intervall lässt sich in den Einstellungen ändern.
 
 Unter Windows und Linux merkt sich die App nach einer erfolgreichen Verbindung die MAC-Adresse des erreichbaren Wechselrichters oder Gateways, falls sie im lokalen ARP-Cache steht. Bei einem fehlgeschlagenen Live-Abruf und über **Wechselrichter wiederfinden** prüft sie, ob der Cache inzwischen genau eine neue Adresse für diese MAC-Adresse kennt. Das Profil übernimmt die neue IP erst nach Prüfung der gespeicherten Seriennummer. Die Cache-Prüfung durchsucht das Netzwerk nicht aktiv. Android verwendet weiterhin die RCT-Suche nach Seriennummer oder die manuelle Adresseingabe.
+
+Unter **Einstellungen → Geräte und Verbindungen → Im Hintergrund messen** kann die Hintergrundmessung für den ausgewählten Wechselrichter auf Android aktiviert werden. Bestätige das aktuelle WLAN nach einem erfolgreichen Abruf. Android benötigt präzisen Standortzugriff mit **Immer zulassen**, damit die App auch im Hintergrund den WLAN-Namen und die Kennung des Zugangspunkts lesen kann. Die App speichert diese Angaben lokal beim Profil. Bei einem anderen oder nicht erkennbaren Zugangspunkt fällt der Abruf aus. Nach einem Routerwechsel oder beim Wechsel zu einem anderen Mesh-Zugangspunkt kann der neue Zugangspunkt durch Aus- und erneutes Einschalten bestätigt werden. Android plant die Messungen ungefähr alle 15 Minuten und kann sie verzögern.
+
+Der Schalter pausiert die Hintergrundmessung und behält die WLAN-Bestätigung. Unter **Gespeicherte Wechselrichter** stehen die IP-Adresse und das bestätigte Heim-WLAN beim jeweiligen Profil. Über **Heim-WLAN entfernen** lässt sich die Bestätigung auch bei einem inaktiven Profil löschen. Damit endet die Hintergrundmessung dieses Wechselrichters.
+
+Die [Datenschutzerklärung](PRIVACY.md) beschreibt die lokal gespeicherten Daten. Die [Play-Beta-Unterlagen](docs/play-closed-beta.md) enthalten den Store-Text, Testanweisungen und den Entwurf zur Standortfreigabe.
 
 Unter **Verlauf** stehen lokal aufgezeichnete Werte auch offline bereit. Pro Gerät und Fünf-Minuten-Intervall bleibt der letzte erfolgreiche Abruf erhalten. Die Zeitreihe lässt sich als CSV exportieren. Die Einstellungen bieten eine wiederherstellbare Sicherung der Messwerte und Anzeigeoptionen. Der [Abruf früherer Werte aus dem Geräte-Logger](docs/historical-data.md) steht noch aus. **Demo ansehen** öffnet Beispieldaten ohne Verbindung zur Anlage.
 
@@ -70,7 +78,7 @@ Wenn die installierte APK mit einem anderen Schlüssel signiert ist, lehnt Andro
 ORG_GRADLE_PROJECT_rctPreviewInstall=true flutter build apk --release --target-platform android-arm64
 ```
 
-Die Vorschau besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Normale Builds behalten die bisherige App-ID und den Namen Solaranlage.
+Die Vorschau verwendet die App-ID `de.klerx.solarlocal.preview` und besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Der reguläre Build **Solaranlage** verwendet `de.klerx.solarlocal`.
 
 ## Google Play Beta
 

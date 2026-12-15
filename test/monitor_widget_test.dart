@@ -108,6 +108,26 @@ void main() {
     expect(restored.serial, 'AKTIV');
   });
 
+  testWidgets('opens the open-source licenses from settings', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = AppSettings();
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(RctMonitorApp(settings: settings));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Einstellungen'));
+    await tester.pumpAndSettle();
+
+    final licenses = find.text('Open-Source-Lizenzen');
+    await tester.scrollUntilVisible(licenses, 250);
+    await tester.ensureVisible(licenses);
+    await tester.pumpAndSettle();
+    expect(licenses, findsOneWidget);
+    await tester.tap(licenses);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(LicensePage), findsOneWidget);
+  });
+
   testWidgets('a configured inverter leaves the demo accessible in settings', (
     tester,
   ) async {

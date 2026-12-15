@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  validate-android:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -61,6 +61,8 @@ jobs:
           git diff --exit-code HEAD -- bin lib
       - name: Build Android APK
         run: flutter build apk --release
+      - name: Verify packaged open-source notices
+        run: python3 tool/check_android_notices.py build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: rct-monitor-android

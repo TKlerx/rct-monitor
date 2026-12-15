@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'ui_text.dart';
 
 import 'app_settings.dart';
+import 'background_sampling.dart';
 import 'dashboard_widgets.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
@@ -27,6 +31,13 @@ import 'settings_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Linux source code: dbus and nm',
+      'dbus',
+      'nm',
+    ], await rootBundle.loadString('licenses/Linux-networking-sources.txt'));
+  });
   final settings = AppSettings();
   unawaited(settings.restore());
   runApp(
@@ -207,6 +218,9 @@ class _MonitorPageState extends State<_MonitorPage> {
   Future<void> _restore() async {
     await Future.wait([_monitor.restoreSetup(), _wallbox.restore()]);
     if (!mounted) return;
+    if (_monitor.hasBackgroundSampling) {
+      unawaited(scheduleBackgroundSampling(true).onError<Exception>((_, _) {}));
+    }
     setState(() => _restoring = false);
     await _refresh();
   }

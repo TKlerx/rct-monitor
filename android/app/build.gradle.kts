@@ -11,7 +11,7 @@ val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "tr
 val uploadProperties = rootProject.file("key.properties")
 
 android {
-    namespace = "de.rctmonitor.rct_monitor"
+    namespace = "de.klerx.solarlocal"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (previewInstall) "de.rctmonitor.rct_monitor.preview" else "de.rctmonitor.rct_monitor"
+        applicationId = if (previewInstall) "de.klerx.solarlocal.preview" else "de.klerx.solarlocal"
         manifestPlaceholders["applicationLabel"] = if (previewInstall) "Solaranlage Preview" else "Solaranlage"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
