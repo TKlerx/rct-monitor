@@ -34,7 +34,9 @@ Die APK unter `build/app/outputs/flutter-apk/app-release.apk` wird für die priv
 
 ## Diagnoseprotokoll für einen Vor-Ort-Test
 
-Das Diagnoseprotokoll ist standardmäßig aktiv. Es speichert die letzten 3000 Wechselrichterabrufe einschließlich Fehlern lokal und ersetzt danach jeweils den ältesten Eintrag. Bei einem Abruf alle 30 Sekunden entspricht das rund 25 Stunden. Das Protokoll und die Einstellung bleiben nach einem Neustart erhalten.
+Das Diagnoseprotokoll ist standardmäßig aktiv. Unter **Einstellungen → Geräte und Verbindungen → Diagnoseprotokoll → Maximale Einträge** stehen 1.000, 3.000, 10.000 und 50.000 Abrufe zur Wahl. Die Voreinstellung von 3.000 entspricht bei einem Abruf alle 30 Sekunden rund 25 Stunden. Auch fehlgeschlagene Abrufe zählen. Sobald das Protokoll voll ist, ersetzt jeder neue Eintrag den ältesten. Protokoll und Einstellungen bleiben nach einem Neustart erhalten.
+
+Die Anzeige zeigt die Größe der gespeicherten JSON-Einträge ohne Datenbank-Verwaltungsdaten sowie die lokale Zeit des ältesten Eintrags. Wenn du das Limit verkleinerst, werden nach Bestätigung die überzähligen ältesten Einträge sofort gelöscht. Exportiere sie bei Bedarf vorher. Ein höheres Limit gilt für künftige Abrufe.
 
 1. Verbinde den Wechselrichter. Das Protokoll nutzt die normalen Abrufe ohne zusätzliche Geräteabfragen. Android-Hintergrundmessungen werden nur erfasst, wenn du diese separat aktiviert hast.
 2. Notiere zum Vergleich die Uhrzeit und die Werte auf der Wechselrichteranzeige.

@@ -149,7 +149,7 @@ void main() {
     'rotate the oldest read, preserve history and restore a snapshot',
     () async {
       final batch = db.batch();
-      for (var i = 1; i <= DiagnosticLog.limit; i++) {
+      for (var i = 1; i <= DiagnosticLog.defaultLimit; i++) {
         batch.insert('diagnostic_log', {
           'entry': jsonEncode({'index': i}),
         });
@@ -165,17 +165,120 @@ void main() {
       final restored = DiagnosticLog(() async => db);
       await restored.restore();
       expect(restored.recording, isTrue);
-      expect(restored.count, DiagnosticLog.limit);
+      expect(restored.count, DiagnosticLog.defaultLimit);
       final entries =
           jsonDecode(await restored.exportJson())['entries'] as List;
-      expect(entries, hasLength(DiagnosticLog.limit));
+      expect(entries, hasLength(DiagnosticLog.defaultLimit));
       expect(entries.first['index'], 2);
       expect(entries.last['background'], isTrue);
       expect(await archive.createBackup(), isNot(contains('startedUtc')));
       await log.clear();
       expect(log.count, 0);
+      expect(log.sizeBytes, 0);
+      expect(log.oldest, isNull);
       expect(log.recording, isTrue);
       expect(await archive.count(), 1);
+    },
+  );
+
+  test(
+    'resize keeps newest entries and workers use the persisted limit',
+    () async {
+      final log = archive.diagnostics;
+      final worker = DiagnosticLog(() async => db);
+      await worker.restore();
+      final epoch = DateTime.utc(2026, 1, 1);
+      final batch = db.batch();
+      for (var i = 0; i < 1002; i++) {
+        batch.insert('diagnostic_log', {
+          'entry': jsonEncode({
+            'startedUtc': epoch.add(Duration(minutes: i)).toIso8601String(),
+            'index': i,
+          }),
+        });
+      }
+      await batch.commit(noResult: true);
+      await log.restore();
+      expect(log.limit, 3000);
+      await expectLater(log.setLimit(2), throwsArgumentError);
+      await log.setLimit(1000);
+      expect(log.count, 1000);
+      expect(log.oldest, epoch.add(const Duration(minutes: 2)));
+      await worker.begin(const InverterConnection(), background: true)!(
+        reading,
+        null,
+      );
+      await log.restore();
+      expect(log.oldest, epoch.add(const Duration(minutes: 3)));
+      final entries = jsonDecode(await log.exportJson())['entries'] as List;
+      expect(entries, hasLength(1000));
+      expect(entries.first['index'], 3);
+      expect(entries.last['background'], isTrue);
+      expect(
+        log.sizeBytes,
+        entries.fold<int>(
+          0,
+          (total, entry) => total + utf8.encode(jsonEncode(entry)).length,
+        ),
+      );
+      for (final limit in [10000, 50000]) {
+        await log.setLimit(limit);
+        await worker.restore();
+        expect(worker.limit, limit);
+        expect(worker.count, 1000);
+      }
+      await worker.begin(const InverterConnection(), background: true)!(
+        reading,
+        null,
+      );
+      expect(worker.count, 1001);
+    },
+  );
+
+  test(
+    'version 3 migration measures existing rows and preserves pause',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'retention-test-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/archive.sqlite';
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (db, _) => DiagnosticLog.create(db),
+        ),
+      );
+      final entry = jsonEncode({
+        'startedUtc': '2026-01-02T03:04:00Z',
+        'note': 'ä',
+      });
+      await old.insert('diagnostic_log', {'entry': entry});
+      await old.update('diagnostic_settings', {'enabled': 0});
+      await old.close();
+      final upgraded = await EnergyArchive.openAt(
+        path,
+        factory: databaseFactoryFfi,
+      );
+      final log = DiagnosticLog(() async => upgraded);
+      await log.restore();
+      expect(log.recording, isFalse);
+      expect(log.count, 1);
+      expect(log.limit, 3000);
+      expect(log.sizeBytes, utf8.encode(entry).length);
+      expect(log.oldest, DateTime.utc(2026, 1, 2, 3, 4));
+      await log.setLimit(50000);
+      await upgraded.close();
+      final reopened = await EnergyArchive.openAt(
+        path,
+        factory: databaseFactoryFfi,
+      );
+      addTearDown(reopened.close);
+      final restored = DiagnosticLog(() async => reopened);
+      await restored.restore();
+      expect(restored.limit, 50000);
+      expect(restored.sizeBytes, log.sizeBytes);
     },
   );
 }

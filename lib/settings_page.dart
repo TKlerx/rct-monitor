@@ -250,6 +250,28 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _selectLogLimit(DiagnosticLog log, int? value) async {
+    if (value == null || value == log.limit) return;
+    if (value < log.limit &&
+        !await _confirm(
+          'Protokoll verkleinern?',
+          const AppText(
+            'Ältere Einträge über dem neuen Limit werden sofort gelöscht. Das Messwertarchiv bleibt erhalten.',
+          ),
+        )) {
+      return;
+    }
+    if (mounted) await _changeLog(() => log.setLimit(value));
+  }
+
+  String _logSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${context.number(bytes / 1024, decimals: 1)} KiB';
+    }
+    return '${context.number(bytes / (1024 * 1024), decimals: 2)} MiB';
+  }
+
   Widget _logControls(DiagnosticLog log) => ExpansionTile(
     key: const ValueKey('diagnosticLog'),
     tilePadding: EdgeInsets.zero,
@@ -257,19 +279,53 @@ class _SettingsPageState extends State<SettingsPage> {
     subtitle: log.unavailable
         ? const AppText('Protokoll nicht verfügbar')
         : Text(
-            '${context.tr(log.recording ? 'Aufnahme läuft' : 'Aufnahme aus')} · ${log.count}/${DiagnosticLog.limit}',
+            '${context.tr(log.recording ? 'Aufnahme läuft' : 'Aufnahme aus')} · ${context.number(log.count)} / ${context.number(log.limit)}',
           ),
     children: [
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const AppText('Dauerhaft protokollieren'),
         subtitle: const AppText(
-          'Die letzten 3000 Abrufe bleiben lokal gespeichert, auch nach einem Neustart. Ältere Einträge werden ersetzt. Nur vertraulich teilen.',
+          'Bei vollem Protokoll wird der älteste Eintrag ersetzt. Nur vertraulich teilen.',
         ),
         value: log.recording,
         onChanged: _busy
             ? null
             : (value) => _changeLog(() => log.setEnabled(value)),
+      ),
+      InputDecorator(
+        decoration: InputDecoration(labelText: context.tr('Maximale Einträge')),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: true,
+            isDense: true,
+            value: log.limit,
+            items: [
+              for (final limit in DiagnosticLog.presets)
+                DropdownMenuItem(
+                  value: limit,
+                  child: Text(context.number(limit)),
+                ),
+            ],
+            onChanged: _busy || log.unavailable
+                ? null
+                : (value) => _selectLogLimit(log, value),
+          ),
+        ),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const AppText('Größe der JSON-Einträge'),
+        subtitle: Text(log.unavailable ? '—' : _logSize(log.sizeBytes)),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const AppText('Ältester Eintrag'),
+        subtitle: Text(
+          log.oldest == null || log.unavailable
+              ? '—'
+              : context.readingTime(log.oldest!.toLocal()),
+        ),
       ),
       Wrap(
         alignment: WrapAlignment.center,

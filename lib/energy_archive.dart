@@ -47,7 +47,7 @@ class EnergyArchive {
       (factory ?? databaseFactory).openDatabase(
         location,
         options: OpenDatabaseOptions(
-          version: 3,
+          version: 4,
           onCreate: (db, version) async {
             await db.execute('''
               CREATE TABLE samples (
@@ -60,10 +60,12 @@ class EnergyArchive {
             ''');
             await _indexObservedTime(db);
             await DiagnosticLog.create(db);
+            await DiagnosticLog.addRetention(db);
           },
           onUpgrade: (db, oldVersion, newVersion) async {
             if (oldVersion < 2) await _indexObservedTime(db);
             if (oldVersion < 3) await DiagnosticLog.create(db);
+            if (oldVersion < 4) await DiagnosticLog.addRetention(db);
           },
         ),
       );

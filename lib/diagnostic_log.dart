@@ -11,7 +11,11 @@ typedef FinishDiagnostic = Future<void> Function(EnergyReading?, String?);
 class DiagnosticLog {
   DiagnosticLog(this._open);
 
-  static const limit = 3000;
+  static const presets = [1000, 3000, 10000, 50000];
+  static const defaultLimit = 3000;
+  int limit = defaultLimit;
+  int sizeBytes = 0;
+  DateTime? oldest;
   final Future<Database> Function() _open;
   final _devices = <String, int>{};
   final _session = DateTime.now().toUtc().toIso8601String();
@@ -30,19 +34,75 @@ class DiagnosticLog {
     await db.execute('INSERT INTO diagnostic_settings VALUES (1, 0)');
   }
 
+  static Future<void> addRetention(Database db) async {
+    await db.execute(
+      'ALTER TABLE diagnostic_settings ADD COLUMN max_entries INTEGER NOT NULL DEFAULT $defaultLimit',
+    );
+    await db.execute(
+      'ALTER TABLE diagnostic_settings ADD COLUMN total INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute(
+      'ALTER TABLE diagnostic_settings ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute('''
+      UPDATE diagnostic_settings SET total = (SELECT COUNT(*) FROM diagnostic_log),
+        bytes = (SELECT COALESCE(SUM(length(CAST(entry AS BLOB))), 0) FROM diagnostic_log)
+    ''');
+    // Keep counters in the writer's transaction, including background workers.
+    // Scanning up to 50,000 JSON entries for each refresh would be expensive.
+    for (final (event, sign, row) in const [
+      ('INSERT', '+', 'NEW'),
+      ('DELETE', '-', 'OLD'),
+    ]) {
+      await db.execute('''
+        CREATE TRIGGER diagnostic_$event AFTER $event ON diagnostic_log BEGIN
+          UPDATE diagnostic_settings SET total = total $sign 1,
+            bytes = bytes $sign length(CAST($row.entry AS BLOB));
+        END
+      ''');
+    }
+  }
+
+  Future<void> _load(DatabaseExecutor db) async {
+    final row = (await db.rawQuery('''
+      SELECT *, (SELECT entry FROM diagnostic_log ORDER BY id LIMIT 1) AS first_entry
+      FROM diagnostic_settings
+    ''')).single;
+    recording = row['enabled'] == 1;
+    _generation = row['generation'] as int;
+    count = row['total'] as int;
+    limit = row['max_entries'] as int;
+    sizeBytes = row['bytes'] as int;
+    final first = row['first_entry'] as String?;
+    oldest = first == null
+        ? null
+        : DateTime.tryParse(jsonDecode(first)['startedUtc'] ?? '');
+  }
+
   Future<void> restore() async {
     try {
-      final db = await _open();
-      final row = (await db.rawQuery(
-        'SELECT enabled, generation, (SELECT COUNT(*) FROM diagnostic_log) AS total FROM diagnostic_settings',
-      )).single;
-      recording = row['enabled'] == 1;
-      _generation = row['generation'] as int;
-      count = row['total'] as int;
+      await _load(await _open());
       unavailable = false;
     } on Exception {
       unavailable = true;
     }
+  }
+
+  Future<void> setLimit(int value) async {
+    if (!presets.contains(value)) throw ArgumentError.value(value, 'value');
+    final db = await _open();
+    await db.transaction((txn) async {
+      await txn.update('diagnostic_settings', {'max_entries': value});
+      await txn.rawDelete(
+        '''
+        DELETE FROM diagnostic_log WHERE id <= (
+          SELECT id FROM diagnostic_log ORDER BY id DESC LIMIT 1 OFFSET ?
+        )
+      ''',
+        [value],
+      );
+    });
+    await restore();
   }
 
   Future<void> setEnabled(bool value) async {
@@ -107,14 +167,15 @@ class DiagnosticLog {
             return;
           }
           final id = await txn.insert('diagnostic_log', {'entry': entry});
-          if (id > limit) {
+          final maximum = state['max_entries'] as int;
+          if (id > maximum) {
             await txn.delete(
               'diagnostic_log',
               where: 'id <= ?',
-              whereArgs: [id - limit],
+              whereArgs: [id - maximum],
             );
           }
-          count = id > limit ? limit : id;
+          await _load(txn);
         });
         unavailable = false;
       } on Exception {
@@ -126,12 +187,28 @@ class DiagnosticLog {
 
   Future<String> exportJson() async {
     final db = await _open();
-    final rows = await db.query('diagnostic_log', orderBy: 'id');
-    return jsonEncode({
-      'version': 1,
-      'gridWattsPositive': 'import',
-      'batteryWattsPositive': 'discharge',
-      'entries': [for (final row in rows) jsonDecode(row['entry'] as String)],
+    // Copy the stored JSON in batches instead of decoding every reading at once.
+    final output = StringBuffer(
+      '{"version":1,"gridWattsPositive":"import","batteryWattsPositive":"discharge","entries":[',
+    );
+    await db.transaction((txn) async {
+      var lastId = 0;
+      while (true) {
+        final rows = await txn.query(
+          'diagnostic_log',
+          where: 'id > ?',
+          whereArgs: [lastId],
+          orderBy: 'id',
+          limit: 500,
+        );
+        if (rows.isEmpty) break;
+        for (final row in rows) {
+          if (lastId != 0) output.write(',');
+          output.write(row['entry']);
+          lastId = row['id'] as int;
+        }
+      }
     });
+    return (output..write(']}')).toString();
   }
 }

@@ -67,10 +67,15 @@ class _SettingsLog extends DiagnosticLog {
   _SettingsLog() : super(() => throw UnimplementedError()) {
     recording = true;
     count = 1;
+    sizeBytes = 512;
+    oldest = DateTime(2026, 1, 2, 12, 30);
   }
 
   @override
   Future<void> setEnabled(bool value) async => recording = value;
+
+  @override
+  Future<void> setLimit(int value) async => limit = value;
 
   @override
   Future<void> clear() async => count = 0;
@@ -118,6 +123,7 @@ void main() {
     );
     Future<void> tap(String label) async {
       await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
@@ -125,6 +131,20 @@ void main() {
     await monitor.restoreSetup();
     await tester.pumpAndSettle();
     await tap('Diagnoseprotokoll');
+    expect(find.text('512 B'), findsOneWidget);
+    expect(find.text('Ältester Eintrag'), findsOneWidget);
+    expect(find.textContaining('12:30'), findsOneWidget);
+    await tap('3.000');
+    await tap('50.000');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Abbrechen');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Bestätigen');
+    expect(archive.diagnostics.limit, 1000);
     await tap('Dauerhaft protokollieren');
     expect(archive.diagnostics.recording, isFalse);
     await tap('Dauerhaft protokollieren');
