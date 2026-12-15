@@ -32,6 +32,18 @@ flutter build apk --release
 
 Die APK unter `build/app/outputs/flutter-apk/app-release.apk` wird für die private Installation mit dem lokalen Debug-Schlüssel signiert.
 
+## Diagnoseprotokoll für einen Vor-Ort-Test
+
+Das Diagnoseprotokoll ist standardmäßig aktiv. Es speichert die letzten 3000 Wechselrichterabrufe einschließlich Fehlern lokal und ersetzt danach jeweils den ältesten Eintrag. Bei einem Abruf alle 30 Sekunden entspricht das rund 25 Stunden. Das Protokoll und die Einstellung bleiben nach einem Neustart erhalten.
+
+1. Verbinde den Wechselrichter. Das Protokoll nutzt die normalen Abrufe ohne zusätzliche Geräteabfragen. Android-Hintergrundmessungen werden nur erfasst, wenn du diese separat aktiviert hast.
+2. Notiere zum Vergleich die Uhrzeit und die Werte auf der Wechselrichteranzeige.
+3. Öffne **Einstellungen → Geräte und Verbindungen → Diagnoseprotokoll → JSON speichern**. Du kannst während der Aufnahme exportieren. Über **Dauerhaft protokollieren** schaltest du die Aufnahme aus und wieder ein. **Protokoll löschen** entfernt die bisherigen Einträge. Das Messwertarchiv, exportierte Dateien und die Einstellung bleiben erhalten.
+
+Die Datei enthält Beginn und Ende jedes Abrufs in UTC, Hersteller, eine laufende Gerätenummer, Messwerte oder Fehlerkategorien. Positive Netzleistung bedeutet Bezug, positive Batterieleistung Entladung. Der Ladezustand ist ein Anteil von 0 bis 1. Fehlende Werte stehen als `null` in der Datei. Die Werte eines Abrufs können zeitlich versetzt sein. Gleichzeitiger Netzbezug und Batterieladung allein belegen keine Netzladung.
+
+Teile die Datei nur vertraulich, da Zeitstempel und Verbrauch Rückschlüsse auf den Haushalt erlauben. Die Datei enthält keine Seriennummern, Gerätenamen, Netzwerkadressen oder WLAN-Kennungen. Reguläre Archivsicherungen enthalten das Diagnoseprotokoll nicht.
+
 ## Windows
 
 Das ZIP **Solaranlage-Windows-x64** aus einem erfolgreichen Lauf des GitHub-Actions-Workflows **Windows validation** vollständig entpacken und **Solaranlage.exe** öffnen. Über **Einstellungen** lässt sich eine Sicherung der Android-App auf dem PC einlesen. Falls der PC mehrere private Netzwerke meldet, die RCT-IP-Adresse manuell eingeben.
