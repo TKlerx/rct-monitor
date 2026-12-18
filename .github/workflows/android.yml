@@ -60,7 +60,7 @@ jobs:
       - name: Enable emulator acceleration
         run: sudo setfacl -m u:"$USER":rw /dev/kvm
       - name: Test Android setup and restart with RCT
-        uses: reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           arch: x86_64
