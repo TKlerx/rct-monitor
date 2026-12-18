@@ -43,7 +43,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           python3 -m venv checks
-          checks/bin/pip install semgrep==1.140.0 uv
+          checks/bin/pip install semgrep==1.189.0 uv
           curl -fsSL --retry 3 https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 -o checks/bin/osv-scanner
           echo '8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494  checks/bin/osv-scanner' | sha256sum -c
           chmod +x checks/bin/osv-scanner

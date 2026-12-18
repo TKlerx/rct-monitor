@@ -114,7 +114,7 @@ Die Plattformtests laufen separat und benötigen die jeweilige Build-Umgebung. F
 
 Für `--security` und `--full` im Suchpfad installieren
 
-- Semgrep 1.140.0 (`uv tool install semgrep==1.140.0`) prüft lokale Regeln für Zertifikatsprüfung und Shell-Aufrufe in `tool/semgrep.yml`.
+- Semgrep 1.189.0 (`uv tool install semgrep==1.189.0`) prüft lokale Regeln für Zertifikatsprüfung und Shell-Aufrufe in `tool/semgrep.yml`.
 - [Trivy](https://github.com/aquasecurity/trivy/releases/tag/v0.77.0) prüft Dateien auf Geheimnisse, Fehlkonfigurationen und bekannte Schwachstellen ab Schweregrad HIGH.
 - [OSV-Scanner](https://github.com/google/osv-scanner/releases/tag/v2.8.0) prüft die Pakete aus `pubspec.lock` und meldet jeden Treffer als Fehler. Die Abfrage benötigt Netzwerkzugriff.
 
