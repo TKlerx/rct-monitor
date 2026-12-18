@@ -3,7 +3,7 @@ import 'dart:io';
 import '../test/support/emma_gateway.dart';
 
 Future<void> main(List<String> arguments) async {
-  final address = InternetAddress(arguments.single);
+  final address = InternetAddress(arguments.first);
   final interfaces = await NetworkInterface.list(
     type: InternetAddressType.IPv4,
   );
@@ -13,5 +13,9 @@ Future<void> main(List<String> arguments) async {
     );
   }
   final server = await startTestEmmaGateway(bindAddress: address);
-  stdout.writeln(server.port);
+  if (arguments.length == 2) {
+    await File(arguments.last).writeAsString('${server.port}');
+  } else {
+    stdout.writeln(server.port);
+  }
 }

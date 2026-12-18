@@ -48,7 +48,7 @@ flutter build linux --release
 ./build/linux/x64/release/bundle/solaranlage
 ```
 
-In einer grafischen Linux-Sitzung prüft `python3 tool/linux_e2e.py` das kompilierte Programm mit einer lokalen EMMA-Simulation. Der Test legt ein temporäres Profil an, prüft die gespeicherten Anlagen-, Wechselrichter- und Wallboxwerte und wiederholt den Abruf nach einem Neustart. Python 3, `ip` und `dart` müssen verfügbar sein. `--app` akzeptiert auch das ausführbare Programm aus dem entpackten Paket.
+In einer grafischen Linux-Sitzung prüft `python3 tool/desktop_e2e.py` das kompilierte Programm mit einer lokalen EMMA-Simulation. Der Test legt ein temporäres Profil an, prüft die gespeicherten Anlagen-, Wechselrichter- und Wallboxwerte und wiederholt den Abruf nach einem Neustart. Python 3, `ip` und `dart` müssen verfügbar sein. `--app` akzeptiert auch das ausführbare Programm aus dem entpackten Paket.
 
 ## Huawei und Wallbox (experimentell)
 
@@ -77,7 +77,7 @@ Die Vorschau besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exp
 Starte in Android Studio einen separaten Emulator ohne installierten RCT Monitor. Ermittle seine Geräte-ID mit `adb devices`. Führe mit Python 3, Flutter, `adb` und `uvx` im Suchpfad das Testskript aus:
 
 ```text
-python3 tool/android_e2e.py emulator-5554
+python3 tool/ci.py --e2e android --device emulator-5554
 ```
 
 Das Skript startet den Referenzsimulator auf `127.0.0.1:8899` und prüft auf Android die Einrichtung und die Anzeige von `0 W`. Anschließend beendet es den App-Prozess und prüft nach dem erneuten Start, dass die App mit der gespeicherten Einrichtung wieder einen Live-Wert liest. Nach dem Test entfernt das Skript die Testinstallation.
@@ -97,29 +97,40 @@ Der Probe liest Seriennummer und AC-Leistung. Für den ersten Befehl kann in ein
 uvx --from "rctclient[cli] @ git+https://github.com/svalouch/python-rctclient.git@636aabf077998f2e79f120acba3fcca160ff2026" rctclient simulator
 ```
 
+## Lokale CI und GitHub Actions
+
+Die Workflows verwenden dieselben Befehle wie die lokale Prüfung. Python 3.10+, Flutter 3.50.3 mit Dart und Node.js mit `npx` müssen im Suchpfad liegen. Unter Windows ggf. `python` statt `python3` verwenden. Bei fehlenden Werkzeugen oder fehlgeschlagenen Prüfungen endet der Lauf mit einem Fehlercode.
+
+| Befehl | Umfang |
+| --- | --- |
+| `python3 tool/ci.py --quick` | Lockdatei, Codeint, Formatierung, Analyse, Unit- und Widget-Tests |
+| `python3 tool/ci.py --full` | Schnelle Prüfungen, Mutationstests und Sicherheitsprüfungen |
+| `python3 tool/ci.py --security` | Nur Semgrep, Trivy und OSV-Scanner |
+| `python3 tool/ci.py --e2e android --device emulator-5554` | Separater Emulator mit RCT-Referenzsimulator wie oben beschrieben |
+| `python3 tool/ci.py --e2e linux` | Linux-Release bauen und mit EMMA testen, ohne Bildschirm mit `xvfb-run -a` starten |
+| `python3 tool/ci.py --e2e windows` | Windows-Release bauen und mit EMMA testen. Separates Testkonto verwenden. Bei vorhandenem Profil unter `%APPDATA%/de.rctmonitor/Solaranlage` bricht der Test ab. |
+
+Die Plattformtests laufen separat und benötigen die jeweilige Build-Umgebung. Für die Desktop-Simulation ist eine lokale private IPv4-Adresse erforderlich. Nach dem Neustart muss ein neuer Messwert im Archiv stehen. GitHub Actions führt die Linux- und Android-Tests im Android-Workflow aus, den Windows-Test im Windows-Workflow.
+
+Für `--security` und `--full` im Suchpfad installieren
+
+- Semgrep 1.140.0 (`uv tool install semgrep==1.140.0`) prüft lokale Regeln für Zertifikatsprüfung und Shell-Aufrufe in `tool/semgrep.yml`.
+- [Trivy](https://github.com/aquasecurity/trivy/releases/tag/v0.77.0) prüft Dateien auf Geheimnisse, Fehlkonfigurationen und bekannte Schwachstellen ab Schweregrad HIGH.
+- [OSV-Scanner](https://github.com/google/osv-scanner/releases/tag/v2.8.0) prüft die Pakete aus `pubspec.lock` und meldet jeden Treffer als Fehler. Die Abfrage benötigt Netzwerkzugriff.
+
 ## Codequalität
 
-Die Android-Validierung prüft Dart-Formatierung, Analyse, Tests und die folgenden Grenzwerte für den Produktionscode in `bin/` und `lib/`. Die Grenzwerte liegen knapp über dem Stand bei Einführung der Prüfung.
+Für den Produktionscode in `bin/` und `lib/` gelten folgende Obergrenzen.
 
 | Codeint-Messwert | Obergrenze |
 | --- | ---: |
-| Duplizierte Quelltextzeilen | 0,6 % |
-| Gewichteter Anteil von Funktionen mit hoher zyklomatischer Komplexität (Codeint-Erosion) | 68 % |
-| Kognitive Komplexität nach Codeint | 56 % |
+| Duplizierte Quelltextzeilen | 0,4 % |
+| Gewichteter Anteil von Funktionen mit hoher zyklomatischer Komplexität (Codeint-Erosion) | 66 % |
+| Kognitive Komplexität nach Codeint | 52 % |
+| Zyklomatische / kognitive Komplexität pro gemeldeter Funktion | 50 / 94 |
 | Zyklische Imports | 0 % |
 
-```sh
-npx --yes --package=codeint@0.13.0 codeint check --format text
-dart format --output=none --set-exit-if-changed bin lib test tool
-```
-
-Der gezielte Mutationstest verändert sechs Stellen in der Verbindungsvalidierung und der RCT-Prüfsumme. Die Tests müssen alle sechs Änderungen ohne Zeitüberschreitung erkennen. Das Werkzeug ändert die geprüften Dateien vorübergehend. Führe es in einem sauberen Checkout aus.
-
-```sh
-flutter pub get --enforce-lockfile
-dart pub global activate mutation_test 1.8.1
-dart pub global run mutation_test --no-builtin --format none --output build/quality/mutation tool/mutation.xml
-```
+Der CI-Befehl `--full` führt `mutation_test` 1.8.1 in einer temporären Kopie aus. Die Tests müssen alle 13 Änderungen an Verbindungsvalidierung, RCT-Prüfsumme, Huawei-Messwerten, Modbus-Antworten, Zeitgrenzen und Sicherungswiederherstellung ohne Zeitüberschreitung erkennen.
 
 ## Planung
 

@@ -1,0 +1,20 @@
+rules:
+  - id: dart-keep-tls-verification
+    languages: [generic]
+    paths:
+      include: ["*.dart"]
+    pattern-regex: '\bbadCertificateCallback\s*='
+    message: Keep platform certificate validation enabled.
+    severity: ERROR
+  - id: dart-no-command-shell
+    languages: [generic]
+    paths:
+      include: ["*.dart"]
+    pattern-regex: '\brunInShell\s*:\s*true\b'
+    message: Pass arguments directly to the executable.
+    severity: ERROR
+  - id: python-no-command-shell
+    languages: [python]
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+    message: Pass arguments directly to the executable.
+    severity: ERROR

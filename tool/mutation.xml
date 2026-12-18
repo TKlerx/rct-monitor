@@ -3,11 +3,35 @@
   <files>
     <file>lib/inverter_connection.dart</file>
     <file>lib/rct_client.dart</file>
+    <file>lib/huawei_client.dart</file>
+    <file>lib/modbus_tcp.dart</file>
+    <file>lib/energy_archive.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" timeout="120">flutter test --no-pub test/inverter_connection_test.dart test/probe_test.dart</command>
+    <command group="test" expected-return="0" timeout="120">flutter test --no-pub test/inverter_connection_test.dart test/probe_test.dart test/huawei_client_test.dart test/energy_archive_test.dart</command>
   </commands>
   <rules>
+    <literal id="grid-direction" text="meter == null ? null : -meter">
+      <mutation text="meter == null ? null : meter"/>
+    </literal>
+    <literal id="battery-scale" text="soc / 1000 : null">
+      <mutation text="soc / 100 : null"/>
+    </literal>
+    <literal id="response-transaction" text="header.getUint16(0) != transaction">
+      <mutation text="false"/>
+    </literal>
+    <literal id="response-unit" text="header.getUint8(6) != targetUnit">
+      <mutation text="false"/>
+    </literal>
+    <literal id="history-start" text="observed_ms &gt;= ?">
+      <mutation text="observed_ms &gt; ?"/>
+    </literal>
+    <literal id="history-end" text="observed_ms &lt; ?">
+      <mutation text="observed_ms &lt;= ?"/>
+    </literal>
+    <literal id="restore-preserves-local" text="ConflictAlgorithm.ignore);">
+      <mutation text="ConflictAlgorithm.replace);"/>
+    </literal>
     <literal id="port-minimum" text="port &gt;= 1 &amp;&amp;">
       <mutation text="port &gt; 1 &amp;&amp;"/>
     </literal>

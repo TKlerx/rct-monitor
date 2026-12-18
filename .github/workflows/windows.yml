@@ -31,26 +31,15 @@ jobs:
           tar.exe -xf $download -C $env:RUNNER_TEMP
           if ($LASTEXITCODE -ne 0) { throw 'Flutter archive extraction failed.' }
           Join-Path $env:RUNNER_TEMP 'flutter/bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Analyze and test
-        run: |
-          flutter pub get --enforce-lockfile
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          flutter analyze --no-pub
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          flutter test --no-pub
-      - name: Build Windows bundle
-        run: flutter build windows --release
+      - name: Validate Dart
+        run: python tool/ci.py --quick
+      - name: Test Windows release with EMMA
+        run: python tool/ci.py --e2e windows
       - name: Verify and package the bundle
         run: |
           $bundle = (Resolve-Path 'build/windows/x64/runner/Release').Path
           foreach ($file in 'Solaranlage.exe', 'flutter_windows.dll', 'file_selector_windows_plugin.dll', 'sqlite3.dll', 'data/app.so') {
             if (-not (Test-Path (Join-Path $bundle $file))) { throw "Missing $file" }
-          }
-          $app = Start-Process (Join-Path $bundle 'Solaranlage.exe') -WorkingDirectory $bundle -PassThru
-          try {
-            if ($app.WaitForExit(8000)) { throw "Solaranlage exited during startup ($($app.ExitCode))." }
-          } finally {
-            if (-not $app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
           }
           Compress-Archive -Path "$bundle/*" -DestinationPath 'Solaranlage-Windows-x64.zip'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

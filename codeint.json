@@ -4,9 +4,9 @@
   ],
   "budgets": {
     "production": {
-      "duplication": 0.006,
-      "erosion": 0.68,
-      "cognitive_complexity": 0.56,
+      "duplication": 0.004,
+      "erosion": 0.66,
+      "cognitive_complexity": 0.52,
       "import_cycles": 0
     }
   }

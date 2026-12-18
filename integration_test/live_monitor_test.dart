@@ -49,7 +49,8 @@ void main() {
         await tester.tap(connect);
       }
 
-      final live = find.text('Aktuelle Leistung');
+      // A cached reading after restart must not pass as a fresh response.
+      final live = find.text('Live');
       await _pumpUntil(
         tester,
         () => live.evaluate().isNotEmpty,

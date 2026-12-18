@@ -3,3 +3,4 @@ build/
 .flutter-plugins-dependencies
 .idea/
 *.iml
+__pycache__/

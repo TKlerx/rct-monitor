@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
@@ -12,14 +14,12 @@ permissions:
 jobs:
   validate-android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       FLUTTER_VERSION: 3.50.3
       FLUTTER_SHA256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - name: Check Dart duplication and complexity
-        run: npx --yes --package=codeint@0.13.0 codeint check --format text
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
@@ -39,26 +39,34 @@ jobs:
           packages: >-
             platform-tools platforms;android-35 platforms;android-36
             build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1
-      - name: Analyze and test
+      - name: Install validation tools
         run: |
-          flutter pub get --enforce-lockfile
-          dart format --output=none --set-exit-if-changed bin lib test tool
-          flutter analyze --no-pub
-          flutter test --no-pub
-      - name: Run targeted mutation tests
-        shell: bash
-        run: |
-          dart pub global activate mutation_test 1.8.1
-          mkdir -p build/quality
-          dart pub global run mutation_test --no-builtin --verbose --format none \
-            --output build/quality/mutation tool/mutation.xml | tee build/quality/mutation.log
-          # A refactor must not silently stop applying any of the six rules.
-          if ! grep -qx 'Total tests: 6' build/quality/mutation.log ||
-             ! grep -qx 'Timeouts: 0' build/quality/mutation.log; then
-            echo 'Expected six mutation tests with no timeouts.' >&2
-            exit 1
-          fi
-          git diff --exit-code HEAD -- bin lib
+          cd "$RUNNER_TEMP"
+          python3 -m venv checks
+          checks/bin/pip install semgrep==1.140.0 uv
+          curl -fsSL --retry 3 https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 -o checks/bin/osv-scanner
+          echo '8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494  checks/bin/osv-scanner' | sha256sum -c
+          chmod +x checks/bin/osv-scanner
+          curl -fsSL --retry 3 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum -c
+          tar -xzf trivy.tar.gz -C checks/bin trivy
+          echo "$RUNNER_TEMP/checks/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y acl libgtk-3-dev libsqlite3-dev ninja-build xvfb xauth
+      - name: Validate code, mutations and security
+        run: python3 tool/ci.py --full
+      - name: Test Linux release with EMMA
+        run: xvfb-run -a python3 tool/ci.py --e2e linux
+      - name: Enable emulator acceleration
+        run: sudo setfacl -m u:"$USER":rw /dev/kvm
+      - name: Test Android setup and restart with RCT
+        uses: reactivecircus/android-emulator-runner@bc6881294d70f2a1aaa232c6811e34c993376731
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_5
+          emulator-port: 5554
+          script: python3 tool/ci.py --e2e android --device emulator-5554
       - name: Build Android APK
         run: flutter build apk --release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

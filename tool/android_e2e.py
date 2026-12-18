@@ -3,9 +3,12 @@
 import argparse
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import time
+
+from e2e_process import process
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,7 +57,7 @@ def main():
     with socket.socket() as port_check:
         port_check.bind(SIMULATOR_ADDRESS)
 
-    with subprocess.Popen(
+    with process(
         [
             "uvx",
             "--from",
@@ -70,24 +73,20 @@ def main():
     ) as simulator:
         try:
             wait_for_simulator(simulator)
-            test = ["flutter", "test", "-d", args.device, "--no-uninstall"]
-            subprocess.run([*test, TEST], cwd=ROOT, check=True, timeout=600)
+            def run_phase(*options):
+                command = [shutil.which("flutter") or "flutter", "test", "-d",
+                           args.device, "--no-uninstall", *options, TEST]
+                with process(command, cwd=ROOT) as flutter:
+                    if flutter.wait(timeout=900):
+                        raise subprocess.CalledProcessError(flutter.returncode, command)
+
+            run_phase()
             subprocess.run(
                 [*adb, "shell", "am", "force-stop", APP_ID], check=True, timeout=15
             )
-            subprocess.run(
-                [*test, "--dart-define=RCT_RESTORE_SETUP=true", TEST],
-                cwd=ROOT,
-                check=True,
-                timeout=600,
-            )
+            run_phase("--dart-define=RCT_RESTORE_SETUP=true")
         finally:
-            if simulator.poll() is None:
-                simulator.terminate()
-                try:
-                    simulator.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    simulator.kill()
+            subprocess.run([*adb, "wait-for-device"], check=True, timeout=30)
             if app_installed():
                 subprocess.run([*adb, "uninstall", APP_ID], check=True, timeout=30)
 
